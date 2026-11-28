@@ -39,9 +39,9 @@ the removed copies carried (committed totals plus one hypothetical
 submodule); they are hand-built controls, not committed evidence and not
 measurements.
 
-tests/test_storage_probe.py keeps its own suite: tools/storage_probe_synth.py
-is excluded from tools/single_module_stat.py on purpose (its parse_stat
-returns dff_total/dff_area_um2).
+The H02 storage probe shares the single-module guard (#357). Its report
+parser returns dff_total and dff_area_um2, so tests/test_storage_probe.py
+checks that report separately.
 
 No yosys needed; every case replays a committed or hand-built transcript,
 so `-k synthparse` (tools/test_fast.sh) keeps selecting them. Stdlib only.

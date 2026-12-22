@@ -3,10 +3,9 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T08:39:34Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
-Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
+Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
 
 _None._
 
@@ -14,7 +13,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#281**: Re-stamp reference-pin on an R01-equipped host after the #273 registry edits land *(held)*
+_None._
 
 ## Important
 
@@ -22,20 +21,11 @@ _None._
 
 - **#2**: Epic: E2 — Verified core and physical feasibility
 - **#3**: Epic: E3 — Curated instrument
-- **#264**: Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified *(held)*
-- **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
-- **#348**: Remove the U02 render-kit shortcut that accepts empty WAVs as complete
-- **#350**: Operator ruling needed: two normative interface rules the RTL fails (commit boundary, overflow clear-on-read)
+- **#200**: Re-stamp the reference-pin capability node (STALE since tools/verify_reference.py changed)
 
 ## Ready
 
-Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
-
-- **#354**: Share Icarus and Yosys prerequisite checks across four RTL test suites
-
-## Issues with Open PRs (Not Dispatchable)
-
-`loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
+Human-approved issues ready for implementation (`loom:issue`).
 
 _None._
 
@@ -49,12 +39,11 @@ _None._
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#387**: docs: refresh the roadmap to 2026-12-21
-- **#388**: chore(loom): resync installed Loom to v0.20.164
+_None._
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
+PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
 _None._
 
@@ -64,21 +53,18 @@ Issues carrying `loom:curated`.
 
 - **#2**: Epic: E2 — Verified core and physical feasibility *(curated)*
 - **#3**: Epic: E3 — Curated instrument *(curated)*
-- **#31**: H09: FPGA digital capture *(curated)* *(held)*
-- **#33**: H11: Physical integration evidence *(curated)* *(held)*
-- **#35**: U02: Reviewed 32-patch listening bank *(curated)* *(held)*
-- **#36**: U03: Curated 128-patch bank manifest *(curated)* *(held)*
-- **#101**: H08: re-synthesize the chassis on the DR-0011 refrozen core on the heavy host (gate full_vs_h07 is NOT_RUN) *(curated)* *(held)*
-- **#103**: Pinned ORFS mapped census + H10 re-run on the DR-0012 core pin (blocked on #98 and on a >=12 GB synthesis host) *(curated)* *(held)*
+- **#31**: H09: FPGA digital capture *(curated)*
+- **#33**: H11: Physical integration evidence *(curated)*
+- **#35**: U02: Reviewed 32-patch listening bank *(curated)*
+- **#36**: U03: Curated 128-patch bank manifest *(curated)*
+- **#101**: H08: re-synthesize the chassis on the DR-0011 refrozen core on the heavy host (gate full_vs_h07 is NOT_RUN) *(curated)*
+- **#103**: Pinned ORFS mapped census + H10 re-run on the DR-0012 core pin (blocked on #98 and on a >=12 GB synthesis host) *(curated)*
 - **#151**: Track the gap to T1 (klayout-tools design-evidence-tiers.md) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)* *(held)*
-- **#277**: Use one requirements file for FV pins and retire the Makefile parser *(hermit)* *(held)*
-- **#284**: Remove FV request path rewriting so klt honors the declared testbench *(hermit)* *(held)*
-- **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption *(hermit)*
-- **#348**: Remove the U02 render-kit shortcut that accepts empty WAVs as complete *(hermit)*
+- **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)*
+- **#208**: Consolidate the two Freqlut implementations: operator.py vs pitch.py *(hermit)*
 
 ## Epics
 
@@ -90,14 +76,13 @@ Issues carrying `loom:curated`.
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 0 |
-| Very important | 1 |
-| Important | 6 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| Very important | 0 |
+| Important | 3 |
+| Ready (`loom:issue`) | 0 |
 | In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 4 |
-| PRs awaiting review | 2 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 9 |
-| Architect / Hermit proposals | 5 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 2 |
 <!-- guide:plan-body:end -->

@@ -1,11 +1,6 @@
 {
  "verdicts": [
   {
-   "name": "case:dir-base",
-   "status": "NOT_RUN",
-   "detail": "omitted from --cases"
-  },
-  {
    "name": "case:alg4-fb0",
    "status": "NOT_RUN",
    "detail": "omitted from --cases"
@@ -56,6 +51,11 @@
    "detail": "omitted from --cases"
   },
   {
+   "name": "case:dir-base",
+   "status": "PASS",
+   "detail": "pin==flat byte-exact (72319 samples); committed golden identical"
+  },
+  {
    "name": "inj:trunc47",
    "status": "NOT_RUN",
    "detail": "omitted by --skip-long-inj"
@@ -99,24 +99,6 @@
   "version": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20261222"
  },
  "runs": {
-  "dir-base": {
-   "pin_vs_flat": [
-    "identical",
-    289276
-   ],
-   "pin_vs_committed_golden": [
-    "identical",
-    289276
-   ],
-   "pin_samples": "72319",
-   "flat_samples": "72319",
-   "pin_overrun": "0",
-   "pin_overflow": "0",
-   "pin_qread_last": "0xd7100025",
-   "refreshed_on_current_core": false,
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
-   "note": "omitted from --cases"
-  },
   "alg4-fb0": {
    "flat_samples": "72319",
    "pin_overflow": "0",
@@ -306,6 +288,23 @@
    "note": "omitted from --cases",
    "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
    "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
+  },
+  "dir-base": {
+   "pin_vs_flat": [
+    "identical",
+    289276
+   ],
+   "pin_vs_committed_golden": [
+    "identical",
+    289276
+   ],
+   "pin_samples": "72319",
+   "flat_samples": "72319",
+   "pin_overrun": "0",
+   "pin_overflow": "0",
+   "pin_qread_last": "0xd7100025",
+   "refreshed_on_current_core": true,
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
   },
   "inj-trunc47": {
    "frc_ctrl": 48,

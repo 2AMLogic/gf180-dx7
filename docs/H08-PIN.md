@@ -55,7 +55,7 @@ at ten offsets across a 10 ns reference period, at both `f_core/4` and
 | `tools/h08_pin_check.py` | `c5dc4c27c876bf9fd529d7255a7756ed36319d83a4eb33a3848b69ace64ec875` |
 | `evidence/h08-pin/runs/inj-ovf-combined/vec.txt` | `4c9b77b2637ff8162c1c4e1b2f12d3eb30f0f00d9e5af15edfc0d9044f62a572` |
 | `evidence/h08-pin/runs/inj-ovf-combined/pin.meta` | `a20ca75ac9966d99a2eced4234cfbba315881dc849e09210142e5b5024b1fd43` |
-| `results/h08/summary.json` | `3aa7fc85ee48dcaac736d1855182649f9901b79aef196c34f0a527bc58c6f069` |
+| `results/h08/summary.json` | `99b05e458be34ff9e4d3b14bac65e70a0b82a9d307fe4ee9c7e6d97e000b8ef8` |
 
 ## Scope and shape of the change
 

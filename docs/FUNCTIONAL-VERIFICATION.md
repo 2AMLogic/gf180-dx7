@@ -3,7 +3,8 @@
 A committed `klt functional-verification` report for the bit-exact
 RTL-vs-frozen-model suite on the DR-0016 commit-boundary core
 (`72a46628…`). Its 23 passing windows are **STALE** for the subsequent
-SPI mode-0 timing revision (`d26e8bad…`). It is machine-readable
+SPI mode-0 timing revision (`d26e8bad…`). The two control reports
+were regenerated on the mode-0 revision and detect both sample divergences. It is machine-readable
 evidence for **claim (1) only**: `rtl/dx7_core.v` + `rtl/env_unit.v` +
 `rtl/alg_router.v` reproduce the frozen integer model sample for sample under
 Icarus, over the declared window per case. It is **not** model-vs-reference

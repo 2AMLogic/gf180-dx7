@@ -59,7 +59,7 @@ Probe host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222
 | `evidence/h03-event-admission/run_probe.py` | `8d04ce2aa1cbee36a64d65aed983abe9eaca39d17427c59101060aab62915179` | 13 cases + control build/run, `--check` compares controls too |
 | `evidence/h03-event-admission/results.json` | `b1de961348fb3c5dc03364aca23d231e2105dc04f0e3492b0bb5ba57c7566c4e` | per-frame `budget` / `carry_admits` / `pops_early` / `rp_lost`, `edge`, `retry`, `negative_controls` |
 | `tools/h08_pin_check.py` | `c5dc4c27c876bf9fd529d7255a7756ed36319d83a4eb33a3848b69ace64ec875` | `ovf` lifecycle, `ovf-combined`, reset-only control, carry-over of non-re-run cases |
-| `results/h08/summary.json` | `3aa7fc85ee48dcaac736d1855182649f9901b79aef196c34f0a527bc58c6f069` | qread maps, traces, core SHA and per-matrix-case freshness |
+| `results/h08/summary.json` | `99b05e458be34ff9e4d3b14bac65e70a0b82a9d307fe4ee9c7e6d97e000b8ef8` | qread maps, traces, core SHA and per-matrix-case freshness |
 
 **H03 probe (24.576 MHz, `OVERRUN = 0` everywhere).**
 
@@ -84,14 +84,16 @@ Probe host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222
 
 **H08 `inj-ovf` qread map** (`Q` = 32-clock status read; words are `{0xD7,1,OVERRUN,QUEUE,OVERFLOW,FRESH,FRAME}`): `[0]` `0x00000000` canary, `[1]` `0xd7110000` fresh, `[2]` **`0xd7120001` OVERFLOW=1** (write `00/00006464` rejected at `evq_cnt = 168`), `[3]` **`0xd7100001` OVERFLOW=0** (consumed at read [2]'s end), `[4]`/`[5]` `0` after the retry (`evpop 00 00006464 3`, exactly once), `[6]` **`0xd7160004` = 1** (second drop), `[7]` `0`, `[8]` `0xd7100004` (the read whose consume the `K` drop lands on), `[9]` **`0xd7120004` = 1** (coincident drop visible next), `[10]` `0`, `[11]` `0x00000000` post-reset canary, `[12]` `0xd7110000` FRESH=1 / OVERFLOW=0. Snapshot trace: 3 consume snapshots (`ovf_before 1 → ovf_nxt 0`, `st_read 1`, `ovf_set 0`), 2 set snapshots on write transactions, 1 coincident `st_read 1 / ovf_set 1 / 0 → 1`. A 40-clock F=0 poll before read [2] shifts out the same OVERFLOW=1 word and retains the flag at CS release (`bit_cnt 40 / st_read 0 / 1 → 1`). An independent Icarus control admitted a 40-clock acknowledgement alongside the legal 32-clock one. The 40-clock release then produced `st_read 1 / 1 → 0` and the next 32-clock read returned `0xd7100001`, failing the retention assertion. **Control** `-DH08_MUTATE_OVF_RESET_ONLY`: qread `[3] = 0xd7120001` (still set) — the clear-on-read assertion fails as required.
 
-**H08 `dir-base`** uses 72,319 samples. The pin, flat and golden streams agreed on core `72a46628…`. The `dir-base` row in `results/h08/summary.json` names the producing core and records whether the complete comparison ran in this refresh.
+**H08 `dir-base`** matched all 72,319 samples across the pin bench, flat bench and committed golden on core `d26e8bad…`. The focused H08 run records five PASS and thirteen NOT_RUN.
 
 **H08 `inj-ovf-combined`:** `uread 0xd7140001` (stale word, OVERFLOW=0) for the write rejected inside the window, then qread `[2] = 0xd7120001` (the drop survived that consume), `[3] = 0xd7100001`. A second combined transfer with a pre-existing drop returned `0xd7160001` during the write and zero during its trailing acknowledgement.
 
 **Functional evidence.** The 23-window Icarus report and both mutant
-reports at commit `abdb6e9` were produced on core `72a46628…`. Their
-85,952 sample comparisons and first divergences at 849 and 397 belong to
-that pin. For the current provenance and coverage, inspect the
+reports at commit `abdb6e9` were produced on core `72a46628…`. The clean report records
+85,952 sample comparisons on that pin. A fresh four-state playback on
+`d26e8bad…` detected both controls on `stress-sum16`. The glitch first
+diverged at index 849 (expected 23300, actual 23316), and the sum-order
+control at index 397 (expected 2, actual 1024). For the current provenance and coverage, inspect the
 `rtl_sha256`, `cases` and `not_graded` fields in
 `evidence/t1-functional/report.json` and the coverage recorded in
 `evidence/capabilities/rtl-exact.json`. A source-hash mismatch makes the

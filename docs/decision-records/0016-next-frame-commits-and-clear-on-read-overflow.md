@@ -55,7 +55,7 @@ Host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222`; cor
 | `rtl/tb_synth_top.v` | `a8688e09484f83077913d750485d744f3514cf1b933c4606a3ce32d52ddb8765` | `G` / `U` / `K` directives, `snap` / `ovfrej` / `evpop` status trace |
 | `evidence/h03-event-admission/tb_event_admission.sv` | `fe0c72fc4365f014ceaf4d9f8544ac4ebf82fda51e245961734df35f4314d30f` | commit-boundary invariants, `tick_edge` dual-core witness, retry trace |
 | `evidence/h03-event-admission/run_probe.py` | `8d04ce2aa1cbee36a64d65aed983abe9eaca39d17427c59101060aab62915179` | 13 cases + control build/run, `--check` compares controls too |
-| `evidence/h03-event-admission/results.json` | `74cd85ed755dc9e848c92a034d0a5f431cb9ee9779ef41828026866679998176` | per-frame `budget` / `carry_admits` / `pops_early` / `rp_lost`, `edge`, `retry`, `negative_controls` |
+| `evidence/h03-event-admission/results.json` | `a39fbf8be17befad9b88c9c8ee5a78492ab90d04dcdf73ddb8551128575617f4` | per-frame `budget` / `carry_admits` / `pops_early` / `rp_lost`, `edge`, `retry`, `negative_controls` |
 | `tools/h08_pin_check.py` | `e4c1e670f859f9bf8463da3faa8a1391832e3bee88784ba6517fdb4aee687bcf` | `ovf` lifecycle, `ovf-combined`, reset-only control, carry-over of non-re-run cases |
 | `results/h08/summary.json` | `cc12346a779823c3540dd3b13df5859c391ec86cd7a51907e632df194b3c3114` | qread maps, traces, per-run `core_sha256` / `refreshed_on_current_core` |
 

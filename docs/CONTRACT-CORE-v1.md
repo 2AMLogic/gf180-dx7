@@ -478,7 +478,7 @@ python3 evidence/h03-event-admission/run_probe.py --check
 Statuses: budget & conservation recomputation **PASS**; all-admissible raw-wire
 planning **FAIL** at 12.288 MHz and **FAIL** at 24.576 MHz; historical 16/16/16
 vector **FAIL** at 12.288 MHz / **PASS** at 24.576 MHz; translated host note-off scenario
-**FAIL** at 12.288 MHz / **PASS** at 24.576 MHz, with direct supplied-host
+**PASS** at both clocks, with direct supplied-host
 planning **NO_VERDICT** at both clocks; exercised 24.576 MHz
 SPI probes **PASS** (`OVERRUN = 0`, `OVERFLOW` at `evq` stage only when hit at
 occupancy 168); all-input RTL deadline **NO_VERDICT**; 12.288 MHz RTL execution

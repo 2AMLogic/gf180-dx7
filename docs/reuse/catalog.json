@@ -1719,12 +1719,12 @@
   },
   {
    "path": "docs/CONTRACT-CORE-v1.md",
-   "sha256": "84a17f1a7b8ab13c9897b3bb68a0faa2081d1c580d67f197b3a2fa2659334a9e",
+   "sha256": "c8d33613bbee9a05fdfe0be85451ec317b55466624656a8f38f21a576d15a842",
    "reason": "locally authored H03 core interface/schedule contract (issue #25): worst-case per-frame budget, storage port schedule, interface terms citing D00 DEC ids, RTL module boundaries with N08 conformance subsets, STALE rules; re-pinned for issues #78 and #118 (I2S TX as-built geometry and stale-comment cross-link); amended under DR-0015 (issue #339): arbitrary-phase 85/169 SPI completion bounds, 168-entry EVQ carry-over and mid-pop replenishment (98/194 raw-wire strikes plus one CC123 at the design point, planning FAIL at both clocks; 16/16/16 regression and supplied-host pricing separated), and section 6 STALE/NO_VERDICT/NOT_RUN dispositions; no upstream bytes"
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "1706f5ef589f88567b2578d29d282928824e1aa1fb9e8107ce25aec010730d53",
+   "sha256": "5323bb702c205698768e12e091bc636843138c76af7a26e769a8be7c4f43fa4f",
    "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
@@ -2274,7 +2274,7 @@
   },
   {
    "path": "evidence/h03-event-admission/results.json",
-   "sha256": "74cd85ed755dc9e848c92a034d0a5f431cb9ee9779ef41828026866679998176",
+   "sha256": "a39fbf8be17befad9b88c9c8ee5a78492ab90d04dcdf73ddb8551128575617f4",
    "reason": "committed Verilator 5.050 H03 SPI event-admission probe results across 9 exercised 24.576 MHz cases plus NOT_RUN / NO_VERDICT records (issue #339); locally generated, no upstream bytes"
   },
   {

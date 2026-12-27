@@ -23,8 +23,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "a8863d43fce791d45cd20072cfd5882fd0ddba9d11f3f704444a96e20721a18b",
-        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.427s\n\nOK\n"
+        "sha256": "14324206dec42e68f5259222fdc7d0502a323ea0e32db37c99dca5796a660d48",
+        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.248s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 1
@@ -108,7 +108,7 @@
     "tools/compile_capabilities.py": "b88853bd23ddf0ca08f6f598402313e5d7129951d3f09e745354dc99c0d246e4",
     "tools/n06_compare.py": "1312c33ebfd13b7aeb0a600ca33250a0ab947a37772be64a8e73d8ab528a88cc",
     "tools/n08_build_release.py": "cb0dae757270bae124a3edb4f64b355ef2de7814c8ed747b3aaccd8a9a73dfa3",
-    "tools/n08_challenge.py": "3dbb2762780dbd9d12845a93e9aae63a29a8637b892d7e5bbcfe39b4960065aa",
+    "tools/n08_challenge.py": "35712f1f916db6682d784dc996daedadf76007244eaa590bc034ba4e08afcb73",
     "tools/n08_verify_release.py": "030ad3b04acefa5ddfef75a26fc718ecc98bd963bd5af3217c09a85b93bf4860",
     "tools/registry_coverage.py": "1ffec3d675647922851787a009be23493fb2f74a703f8b198f6bc37c452a57eb",
     "tools/registry_smoke.py": "6759e6c2a5bd45d6672885d0c05a9fb74772cbe37e09d1562644a29b25eb2e2a",
@@ -116,7 +116,7 @@
   },
   "exit_code": 2,
   "node_id": "fixed-model",
-  "recorded_at": "2026-12-27T21:20:24Z",
+  "recorded_at": "2026-12-27T21:29:21Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "NOT_RUN",
   "schema": "gf180-dx7.capability-evidence/1"

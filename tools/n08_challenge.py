@@ -304,9 +304,10 @@ def main(argv=None) -> int:
                              "run with its exit code")
     parser.add_argument("--record-not-run", action="store_true",
                         help="with the oracle absent, still render every "
-                             "challenge case and write the per-case NOT_RUN "
-                             "record (exit 2); without it an absent oracle "
-                             "writes nothing")
+                             "challenge case and record the results "
+                             "(exit 1 on a model failure, otherwise exit 2); "
+                             "without this flag an absent oracle writes "
+                             "nothing")
     args = parser.parse_args(argv)
     release_dir = Path(args.release_dir)
     if not (release_dir / "manifest.json").is_file():

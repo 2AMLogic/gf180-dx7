@@ -34,11 +34,9 @@
   tamper/STALE controls are live, but **the challenge is NOT_RUN on this
   bundle** — no AGREE_EXACT verdict is claimed for it until it is re-run on
   an oracle-equipped host (#279) — and three archive-gated rows were
-  retained from DR-0007 rather than re-rendered. Against this bundle the
-  Icarus `rtl-exact` lane is **STALE** (not re-run); the H07
-  Verilator battery is **STALE** until re-run. The release advances the
-  RTL-oracle claim only — not
-  original-DX7 fidelity, not RTL agreement itself, not a musical claim
+  retained from DR-0007. The Icarus lane on this bundle has 23 bit-exact
+  cases and 11 ungraded cases. The H07 Verilator battery is **STALE**.
+  The bundle supplies the frozen integer-model reference for RTL work
   (DEC-001, DEC-024, plan §7).
 
 ## 1. What is in the release
@@ -192,11 +190,12 @@ naming the case; a drifted model-module hash fails the STALE rule.
   - Full unittest suite (`make test`) at this revision: **NOT_RUN** on the
     re-freeze host; the fast lane, `tests/test_n08_release.py` and
     `tests/test_capabilities.py` ran.
-  - H-series conformance against this bundle: `rtl-exact` is **STALE** (last
-    run at an earlier bundle id of this change with the same vector bytes;
-    not re-run). `fixed-model` and `oracle-identity` are **NOT_RUN** (oracle
-    absent). The H07 Verilator battery records still name the DR-0007 model
-    identity: **STALE**.
+  - Icarus bit-exact verification: **PASS** for all 23 graded cases
+    (85,952 samples) with both mutant controls detected. The
+    [`rtl-exact` stamp](../evidence/capabilities/rtl-exact.json) records
+    **NOT_RUN** overall because 11 cases are ungraded.
+    `fixed-model` and `oracle-identity` are **NOT_RUN** (oracle absent).
+    The H07 Verilator battery is **STALE** against the DR-0016 model identity.
 - A release **tag** should be cut at merge by the owner (issue evidence
   names a release tag; tagging a pre-merge commit from a worktree branch
   would pin the wrong tree).

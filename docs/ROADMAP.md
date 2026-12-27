@@ -70,8 +70,8 @@ is BLOCKED through `oracle-identity`. And four nodes (`registry`, `fpga`,
 registered in `src/gf180_dx7/capabilities.py`. `numeric-profile`,
 `fixed-model`, `rtl-core` and `rtl-exact` are now registered and all display
 BLOCKED on prerequisites. Their local verdicts are STALE, NOT_RUN, PASS and
-STALE respectively (`rtl-exact` until it is re-stamped against the DR-0016
-bundle); neither a stale nor a NOT_RUN result is a pass.
+NOT_RUN respectively. The DR-0016 `rtl-exact` stamp covers 23 bit-exact
+Icarus cases and records 11 ungraded cases.
 
 **Governing decisions.** DR-0013 (fidelity first, area second): the 16-note
 core stays the reference design, and place, CTS and route wait for an

@@ -1684,7 +1684,7 @@
   },
   {
    "path": "tools/n08_challenge.py",
-   "sha256": "3dbb2762780dbd9d12845a93e9aae63a29a8637b892d7e5bbcfe39b4960065aa",
+   "sha256": "35712f1f916db6682d784dc996daedadf76007244eaa590bc034ba4e08afcb73",
    "reason": "locally authored N08 challenge runner (issue #24): renders the preregistered challenge set and compares vs the pinned oracle at the frozen thresholds; re-pinned after the issue #274 revision (--verify-release composition for the fixed-model check, GUARDED_SKIP emission on actual NOT_RUN rows, --results parent auto-created)"
   },
   {
@@ -1699,7 +1699,7 @@
   },
   {
    "path": "docs/N08-RELEASE.md",
-   "sha256": "438297d53bd5e54c05215467ee1785a12968f6c2eadc9ac5e9cc25d69646be0f",
+   "sha256": "ef19cab8f9f836567389771fe1933fabd26495df4de4d1c0a81d1165336fa064",
    "reason": "locally authored N08 release notes (issue #24): contents, verification commands, mutation coverage, challenge results, bounded findings and exclusions"
   },
   {

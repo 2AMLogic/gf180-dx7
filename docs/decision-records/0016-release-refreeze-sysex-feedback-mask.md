@@ -136,15 +136,11 @@
    `voice_sum_order_swap`): 5/5 detected
    (`evidence/issue-342-feedback-mask/refreeze-mutations.txt`).
 
-6. **H-series conformance against this bundle is STALE or NOT_RUN.**
-   - `rtl-exact` — **STALE**. It was run at the earlier bundle id of this
-     change (`14b2ab79…`, same vector bytes: 23/23 graded Icarus cases PASS
-     bit-exact, both mutant controls detected; `stamp-rtl-exact.txt`). The
-     manifest is a covered input and has changed since, and the lane (about
-     34 minutes plus two controls) was not re-run. Four
-     `RtlExactCheckTests` in `tests/test_capabilities.py` fail until it is
-     re-stamped with `python3 tools/compile_capabilities.py --stamp
-     rtl-exact`.
+6. **Icarus playback was rechecked against the current bundle.**
+   - `rtl-exact` — 23 graded Icarus cases PASS bit-exact (85,952 samples),
+     and both mutant controls reached the comparator and diverged. The
+     [capability record](../../evidence/capabilities/rtl-exact.json) has a
+     local verdict of **NOT_RUN** because 11 cases are ungraded.
    - `fixed-model` — verification 99 PASS / 3 guarded NOT_RUN / 0 FAILED,
      challenge exit 2 (oracle absent): **NOT_RUN**.
    - `oracle-identity` — oracle absent: **NOT_RUN**.
@@ -210,7 +206,6 @@ dispatch worker (python 3.12.3) at base revision `54f4161a`, 2026-12-27.
 | `release-gate.txt` | the N08 suite on this tree: one FAIL, the release gate on the NOT_RUN challenge |
 | `test-fast.txt` | the DR-0009 fast lane at this revision |
 
-Claim boundary: this record re-establishes claim-1 material (the vectors
-are the RTL oracle) byte-for-byte and leaves the Icarus lane STALE
-on the new bundle id; it leaves claim 2 unevaluated on the new bundle. It makes no
-synthesis, fit, original-DX7 fidelity or musical claim.
+Claim boundary: the release vectors supply the frozen model outputs for
+claim 1. The Icarus run establishes bit-exact RTL agreement for the
+graded cases. Claim 2 on this bundle remains unevaluated.

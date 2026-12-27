@@ -529,7 +529,7 @@
         "rtl-core"
       ],
       "reasons": [
-        "covered bytes changed: reference/release/manifest.json, tools/n08_build_release.py",
+        "covered bytes changed: reference/release/manifest.json, tools/fv_cocotb_dx7_core.py, tools/n08_build_release.py",
         "prerequisite not demonstrated: rtl-core=BLOCKED"
       ],
       "required_negative_controls": [

@@ -715,7 +715,8 @@ class TestChallengeRecord(unittest.TestCase):
         self.assertIn("BEFORE any challenge render was inspected", note)
         self.assertIn("frozen", note)
         self.assertIn("never", note)
-        if self.results["summary"]["agree_exact"] == 0:
+        summary = self.results["summary"]
+        if summary["agree_exact"] + summary["fail_bounded_findings"] == 0:
             self.assertNotIn("this run evaluated", note.lower())
             self.assertIn("did NOT evaluate", note)
 
@@ -823,6 +824,48 @@ class TestChallengeWithoutOracle(unittest.TestCase):
         self.assertEqual(rows["alg-05"]["verdict"], "MODEL_MISMATCH")
         self.assertEqual(sum(r["verdict"] == "NOT_RUN"
                              for r in rows.values()), 20)
+
+    def test_broken_model_trace_fails_before_oracle_comparison(self):
+        results = self.root / "broken-trace.json"
+        with mock.patch.object(
+                n08_build_release.TracedPolyManager, "apply_event",
+                n08_build_release.PolyManager.apply_event), \
+                mock.patch.object(n08_challenge, "check_oracle_binary"), \
+                mock.patch.object(n08_challenge._Oracle, "render") as oracle:
+            code, console = self._main(
+                "--results", str(results), render=n08_build_release.render_case)
+
+        oracle.assert_not_called()
+        self.assertEqual(code, 1, console)
+        self.assertIn("n08_challenge: FAIL", console)
+        self.assertNotIn("GUARDED_SKIP", console)
+        record = _load(results)
+        self.assertEqual(record["summary"]["model_mismatch"], 21)
+        self.assertEqual(record["summary"]["not_run"], 0)
+        for row in record["cases"]:
+            self.assertEqual(row["verdict"], "MODEL_MISMATCH")
+            self.assertEqual(row["status"], "FAIL")
+            self.assertIn("trace/event count mismatch", row["detail"])
+
+    def test_zero_comparable_rows_cannot_pass(self):
+        for case in self.manifest["covered"]["cases"]:
+            case["oracle_comparable"] = False
+            case["oracle_note"] = "test fixture skips oracle comparison"
+        self.manifest["bundle_sha256"] = bundle_hash(self.manifest["covered"])
+        (self.release / "manifest.json").write_text(
+            json.dumps(self.manifest), encoding="utf-8")
+        results = self.root / "zero-comparisons.json"
+        with mock.patch.object(n08_challenge, "check_oracle_binary"), \
+                mock.patch.object(n08_challenge._Oracle, "render") as oracle:
+            code, console = self._main("--results", str(results))
+
+        oracle.assert_not_called()
+        self.assertEqual(code, 2, console)
+        self.assertIn("n08_challenge: NOT_RUN", console)
+        self.assertIn("GUARDED_SKIP: 21 challenge row(s)", console)
+        record = _load(results)
+        self.assertEqual(record["summary"]["agree_exact"], 0)
+        self.assertEqual(record["summary"]["not_run"], 21)
 
 
 @unittest.skipUnless(MANIFEST.is_file(),

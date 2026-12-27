@@ -1669,7 +1669,7 @@
   },
   {
    "path": "tools/n08_build_release.py",
-   "sha256": "7ae938ba6a925b0410cdf13f7761ee7d9530434e04157d6ead04f0d3c1b4c577",
+   "sha256": "cb0dae757270bae124a3edb4f64b355ef2de7814c8ed747b3aaccd8a9a73dfa3",
    "reason": "locally authored N08 bundle builder (issue #24): deterministic vector+manifest build enforcing the preregistration binding (refuses on drift); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
   },
   {
@@ -1684,12 +1684,12 @@
   },
   {
    "path": "tools/n08_challenge.py",
-   "sha256": "60e8cdc7914060e8bb32763d8343c784216ce76fb31a0edaada5ff8b96f7b2f7",
+   "sha256": "3dbb2762780dbd9d12845a93e9aae63a29a8637b892d7e5bbcfe39b4960065aa",
    "reason": "locally authored N08 challenge runner (issue #24): renders the preregistered challenge set and compares vs the pinned oracle at the frozen thresholds; re-pinned after the issue #274 revision (--verify-release composition for the fixed-model check, GUARDED_SKIP emission on actual NOT_RUN rows, --results parent auto-created)"
   },
   {
    "path": "tests/test_n08_release.py",
-   "sha256": "fc3b226bb708c7f8571dc348f487b576efab6dd42df6af4b8d9076ddc7849d99",
+   "sha256": "6ca503e4f70ba15f8c7243d82b0d32bd252fecd20f4ad6874e0f31fb7ea7540c",
    "reason": "locally authored N08 test suite (issue #24): determinism, committed-bundle integrity, tamper/STALE negative controls, live mutation controls, challenge/mutation record validation; re-pinned for issue #351 (battery CLI selector regressions: rejected unknown and empty --mutations selections write no report and leave a prior valid report untouched; known-only control, omitted-selector whole battery, and not-detected verdict agreement cases)"
   },
   {
@@ -1709,8 +1709,8 @@
   },
   {
    "path": "reference/release/challenge-results.json",
-   "sha256": "d66ff89b5fb92113b8011255658ced8c1aafaaa51e97a940af08fa9ce77f7b77",
-   "reason": "committed N08 challenge record (issue #24): 21/21 preregistered challenge cases AGREE_EXACT at the frozen thresholds, bound to the bundle hash"
+   "sha256": "d94fa6863ffdca0716f4fab242a5d4364df5c0cf9ada6179aa1c4dbe8bdaa05e",
+   "reason": "committed N08 challenge record (issue #24): per-case verdicts for the 21 preregistered cases at the frozen thresholds, bound to the bundle hash"
   },
   {
    "path": "reference/release/mutation-results.json",
@@ -2214,7 +2214,7 @@
   },
   {
    "path": "tools/fv_cocotb_dx7_core.py",
-   "sha256": "42a20456001832a291f411961fb5abc2be4734ab4a6021edf488686b0cc9e228",
+   "sha256": "7b2e5a7a82b80900355146595cfd497ae01cb66eb7d2491d13f7c5c038cb08a8",
    "reason": "locally authored thin cocotb module (issue #150): one test per H07 case calling tools/h07_compare.py's run_dev_case/run_stress_case; no upstream source, no upstream bytes"
   },
   {

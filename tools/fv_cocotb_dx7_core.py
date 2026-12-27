@@ -21,7 +21,7 @@ its own preregistered length.  The remaining dev cases are NOT_RUN here.
 Environment (read by the tests):
   FV_DEFINES  comma-separated -D defines for the tb build, e.g.
               H07_MUTATE_GLITCH (negative control only)
-  FV_JOBS     parallel playbacks, capped at 2 (shared host)
+  FV_JOBS     parallel playbacks (default 2 for shared hosts)
   FV_WORKDIR  scratch dir for the per-case artifacts (default: next to this
               file's build dir under build/fv-dx7-core)
 
@@ -48,7 +48,7 @@ import functional_verification as FVT  # noqa: E402
 import h07_compare as H  # noqa: E402
 
 DEFINES = [d for d in os.environ.get("FV_DEFINES", "").split(",") if d]
-JOBS = max(1, min(2, int(os.environ.get("FV_JOBS", "2"))))
+JOBS = max(1, int(os.environ.get("FV_JOBS", "2")))
 WORK = Path(os.environ.get("FV_WORKDIR", str(REPO / "build" / "fv-dx7-core")))
 TAG = "fv"
 TOOL = "iverilog"

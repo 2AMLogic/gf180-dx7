@@ -58,7 +58,8 @@ throwaway `.venv-fv` in the checkout (`klayout-tools==0.8.0`,
 full/wave-gate lane only, not part of `make test-fast` (DR-0009).
 **Runtime, measured on an 8-vCPU shared worker with 2 parallel playbacks:
 33 min 38 s wall (65 min CPU) for the 23 graded cases**; each control is
-about 3.5 min.
+about 3.5 min. Set `FV_JOBS` to the number of parallel playbacks the host
+can support. It defaults to two.
 
 ## Statuses (`tools/functional_verification.py`)
 

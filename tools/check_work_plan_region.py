@@ -110,11 +110,13 @@ _CLOSES = r" — closes #\d+(?:, #\d+)*"
 _PR_ENTRY = rf"#\d+ \({_STAGE}\)"
 _OPEN_PR = rf" — open (?:PR {_PR_ENTRY}|PRs {_PR_ENTRY}(?:, {_PR_ENTRY})+)"
 HELD = _suffix(r" \*\(held\)\*", "*(held)*")
-# approved_hold_suffix(): the reason is flattened PR-body free text with
-# every `*` stripped (so it cannot end the annotation early) and at most 160
-# characters; it may contain spaces, punctuation and digits, but it is
-# trimmed, so it never starts or ends with whitespace.
-HOLD = _suffix(r" \*\(held(?:: [^*\s](?:[^*]{0,158}[^*\s])?)?\)\*",
+# approved_hold_suffix() strips or replaces the listed markup characters
+# and trims and collapses whitespace. A blocker repository can contain an
+# underscore even though the free-text cleanup replaces it. The lookahead
+# enforces the renderer's 160-character cap, including spaces.
+_HOLD_REASON_CHAR = r"[^*<>\[\]\\`|\s]"
+_HOLD_REASON = rf"(?=.{{1,160}}\)\*$){_HOLD_REASON_CHAR}(?: ?{_HOLD_REASON_CHAR})*"
+HOLD = _suffix(rf" \*\(held(?:: {_HOLD_REASON})?\)\*",
                "*(held)* or *(held: <reason>)*")
 HOLD_REQUIRED = (HOLD[0], HOLD[1], True)
 DRAFT = _suffix(r" \*\(draft: not queued\)\*", "*(draft: not queued)*")
@@ -144,9 +146,10 @@ BULLET_SUFFIXES = {
 # hand-added " *(...)*". The closes and open-PR forms must run to the end of
 # the line: a title may mention "— open PR #402" and carry on in prose. The
 # open-PR form here is looser than the slot (any noun, any stage) so that a
-# malformed annotation is still caught.
+# malformed annotation is still caught. A malformed hold reason may contain
+# asterisks, but its span ends at the first `)*`, even inside a title.
 ANNOTATION_RE = re.compile(
-    r"(?: \*\([^*]*\)\*| \*\(held.*\)\*"
+    r"(?: \*\((?:[^*]*|held:(?:(?!\)\*).)*)\)\*"
     r"| — closes #\d+(?:, #\d+)*"
     r"| — open PRs? #\d+ \([^()]*\)(?:, #\d+ \([^()]*\))*)$")
 

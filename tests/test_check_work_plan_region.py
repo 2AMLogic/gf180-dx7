@@ -370,6 +370,14 @@ class CheckWorkPlanRegionTestCase(unittest.TestCase):
             self.run_checker(self.mutated(PROPOSED_ANCHOR,
                                           MID_TITLE_IN_PROPOSED_MUTATED)))
 
+    def test_mid_title_hold_before_emphasis_passes(self):
+        for hold in ("*(held)*", "*(held: waiting on ruling)*"):
+            with self.subTest(hold=hold):
+                self.assert_ok(self.run_checker(self.mutated(
+                    PROPOSED_ANCHOR,
+                    f"- **#71**: Document {hold} handling in "
+                    "*render_plan_body()* *(curated)*")))
+
     def test_curated_suffix_in_important_fails(self):
         """Issue #253: *(curated)* renders only in Proposed."""
         out = self.assert_fail(
@@ -569,9 +577,26 @@ class CheckWorkPlanRegionTestCase(unittest.TestCase):
                         f"*(held: {reason})*")),
                     "unrendered annotation")
 
-    def test_one_character_hold_reason_passes(self):
-        self.assert_ok(self.run_checker(self.mutated(
-            "*(held: waiting on ruling (2am#1004))*", "*(held: x)*")))
+    def test_renderer_hold_reasons_pass(self):
+        for reason in ("x", "waiting for owner(notes.md)",
+                       "blocked by example-org/tool_repo#1234", "x" * 159 + "…"):
+            with self.subTest(reason=reason):
+                self.assert_ok(self.run_checker(self.mutated(
+                    "*(held: champion ratification hold)*", f"*(held: {reason})*")))
+
+    def test_hold_reasons_the_renderer_cleans_or_truncates_fail(self):
+        for reason in ("waiting for [owner](notes.md)", "waiting for *owner*",
+                       "waiting for <owner>", "waiting for `owner`",
+                       "waiting for owner|team", r"waiting for owner\team",
+                       "waiting  for owner", "x" * 161):
+            with self.subTest(reason=reason):
+                suffix = f"*(held: {reason})*"
+                out = self.assert_fail(self.run_checker(self.mutated(
+                    "*(held: champion ratification hold)*", suffix)),
+                    "unrendered annotation")
+                self.assertIn("'Operator Attention: Merge-Risk-Hold Pileup'", out)
+                self.assertIn("'Approved (Awaiting Merge)'", out)
+                self.assertIn(suffix, out)
 
     def test_open_pr_blurb_with_200_pr_note_passes(self):
         """The renderer appends the 200-PR read-limit note when its

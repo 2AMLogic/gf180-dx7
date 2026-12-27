@@ -24,8 +24,10 @@ import copy
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -342,6 +344,20 @@ class TestRenderKitResume(unittest.TestCase):
             path.parent.mkdir()
             path.write_bytes(wav)
 
+    @contextlib.contextmanager
+    def forbid_fifo_reads(self):
+        """Fail, rather than block forever, if a FIFO is ever read."""
+        def guard(real):
+            def read(path, *args, **kwargs):
+                if path.is_fifo():
+                    raise AssertionError(f"read of FIFO {path}")
+                return real(path, *args, **kwargs)
+            return read
+
+        with mock.patch.object(Path, "read_text", guard(Path.read_text)), \
+                mock.patch.object(Path, "read_bytes", guard(Path.read_bytes)):
+            yield
+
     def run_kit(self, exit_code: int = 0):
         """render_kit with the stubbed renderer returning `exit_code`;
         returns (exit code or raised Fail/NotRun, stdout, renderer calls)."""
@@ -379,7 +395,35 @@ class TestRenderKitResume(unittest.TestCase):
             path.unlink()
             path.mkdir()
 
+        def replace_with_fifo(path: Path):
+            path.unlink()
+            os.mkfifo(path)
+
+        def patch_wav(index: int, offset: int, fmt: str, value: int,
+                      tail: bytes = b""):
+            blob = bytearray(full + tail)
+            struct.pack_into(fmt, blob, offset, value)
+            self.phrase_wav(index).write_bytes(bytes(blob))
+
         defects = {
+            "fmt chunk extends beyond the RIFF container":
+                lambda: patch_wav(9, 16, "<I", 1000),
+            "data length one byte over the bytes present":
+                lambda: patch_wav(10, 40, "<I", 129),
+            "odd data length, all declared bytes present":
+                lambda: patch_wav(10, 40, "<I", 129, tail=b"\0"),
+            "12-bit WAV":
+                lambda: patch_wav(11, 34, "<H", 12),
+            "summary holds NaN":
+                lambda: summary.write_bytes(b'{"peak":NaN}'),
+            "summary holds Infinity":
+                lambda: summary.write_bytes(b'{"peak":-Infinity}'),
+            "summary nested too deeply to parse":
+                lambda: summary.write_bytes(b"[" * 100000),
+            "summary is a FIFO":
+                lambda: replace_with_fifo(summary),
+            "WAV is a FIFO":
+                lambda: replace_with_fifo(self.phrase_wav(0)),
             "unparseable summary":
                 lambda: summary.write_bytes(b"{not json"),
             "summary is a JSON array":
@@ -412,7 +456,8 @@ class TestRenderKitResume(unittest.TestCase):
                 shutil.rmtree(self.out_dir, ignore_errors=True)
                 self.seed_cache()
                 defect()
-                result, out, calls = self.run_kit(exit_code=0)
+                with self.forbid_fifo_reads():
+                    result, out, calls = self.run_kit(exit_code=0)
                 self.assertEqual(result, 0)
                 self.assertEqual(calls, 1)
                 self.assertIn("1 rendered, 0 already complete", out)

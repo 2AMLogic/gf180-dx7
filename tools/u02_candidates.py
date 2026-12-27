@@ -82,7 +82,6 @@ import re
 import struct
 import subprocess
 import sys
-import wave
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -1005,36 +1004,46 @@ def preflight_oracle() -> None:
 
 
 def cached_wav_valid(path: Path, rate: int) -> bool:
-    """True when `path` is a non-empty WAV with the shape write_wav16
-    (tools/render_reference.py) writes: opens with the stdlib wave module,
-    mono, 16-bit, at `rate`, declares more than 0 frames and holds exactly
-    the frame bytes its header declares. Never raises -- a missing,
-    unreadable or malformed file is simply invalid."""
+    """True when `path` is a regular file laid out exactly as write_wav16
+    (tools/render_reference.py) writes it: the canonical 44-byte header for
+    mono 16-bit PCM at `rate`, followed by more than 0 whole frames, with
+    both declared lengths equal to the bytes present. The header is compared
+    byte for byte rather than parsed, because the stdlib wave module rounds
+    bit depth and data length. Never raises for a missing or unreadable
+    file -- it is simply invalid."""
     try:
-        with wave.open(str(path), "rb") as wf:
-            if (wf.getnchannels(), wf.getsampwidth(),
-                    wf.getframerate()) != (1, 2, rate):
-                return False
-            n_frames = wf.getnframes()
-            if n_frames <= 0:
-                return False
-            data = wf.readframes(n_frames)
-    except (OSError, EOFError, wave.Error, struct.error):
+        if not path.is_file():  # before reading: a FIFO would block
+            return False
+        blob = path.read_bytes()
+    except OSError:
         return False
-    return len(data) == n_frames * 2
+    n_data = len(blob) - 44
+    if n_data <= 0 or n_data % 2:
+        return False
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + n_data, b"WAVE",
+        b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16, b"data", n_data)
+    return blob.startswith(header)
+
+
+def _reject_constant(token: str):
+    raise ValueError(f"not JSON: {token}")
 
 
 def render_dir_complete(out_dir: Path, phrase_ids: list[str],
                         rate: int) -> bool:
     """Resume rule (issue #348): a render dir is complete only when its
-    render-summary.json parses as a JSON object AND every phrase render.wav
-    passes cached_wav_valid. Never raises. Structural only -- this does not
-    establish that cached audio matches the pinned renderer, voice or
-    phrase set."""
+    render-summary.json is a regular file that parses as a JSON object AND
+    every phrase render.wav passes cached_wav_valid. Never raises for a bad
+    cache. Structural only -- this does not establish that cached audio
+    matches the pinned renderer, voice or phrase set."""
+    marker = out_dir / "render-summary.json"
     try:
-        summary = json.loads(
-            (out_dir / "render-summary.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if not marker.is_file():
+            return False
+        summary = json.loads(marker.read_text(encoding="utf-8"),
+                             parse_constant=_reject_constant)
+    except (OSError, ValueError, RecursionError):
         return False
     if not isinstance(summary, dict):
         return False

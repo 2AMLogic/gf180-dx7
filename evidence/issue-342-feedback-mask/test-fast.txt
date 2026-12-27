@@ -1,0 +1,7 @@
+# make test-fast on this tree: FAIL. All four failures come from the STALE rtl-exact stamp.
+FAIL: test_changed_covered_input_invalidates_the_stamp (test_capabilities.RtlExactCheckTests.test_changed_covered_input_invalidates_the_stamp)
+FAIL: test_committed_stamp_reads_not_run_and_retains_coverage (test_capabilities.RtlExactCheckTests.test_committed_stamp_reads_not_run_and_retains_coverage)
+FAIL: test_three_registrations_visible_and_prerequisites_propagate (test_capabilities.RtlExactCheckTests.test_three_registrations_visible_and_prerequisites_propagate) (node='rtl-exact')
+FAIL: test_three_registrations_visible_and_prerequisites_propagate (test_capabilities.RtlExactCheckTests.test_three_registrations_visible_and_prerequisites_propagate)
+Ran 660 tests in 39.093s
+FAILED (failures=4, skipped=12)

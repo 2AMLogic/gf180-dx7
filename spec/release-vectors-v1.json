@@ -7,7 +7,7 @@
   "purpose": "Preregistration for the frozen fixed-model release (N08): the development set, the challenge set, the acceptance thresholds, and the exclusion list were fixed HERE, before any challenge render was inspected. The bundle itself (per-case model PCM sha256 vectors, block-level event traces, model identity, bundle hash) is built deterministically from this file by tools/n08_build_release.py into reference/release/manifest.json; expected oracle values are recorded only at the frozen challenge run (reference/release/challenge-results.json). Editing this file after the freeze invalidates the bundle (bundle hash + binding sha checks fail; all H-series conformance is STALE) and requires a new decision record plus a full re-freeze.",
   "ordering_declaration": "Thresholds and case selection in this file were committed before any challenge render was inspected. The challenge run consumes the thresholds from this file (tools/n08_challenge.py refuses to run unless thresholds_frozen_before_challenge is true and the binding hashes match) and records per-case verdicts at those frozen thresholds in reference/release/challenge-results.json in the same commit as this preregistration. Tuning thresholds after inspecting challenge failures is forbidden (plan section 7; issue #24 non-goals); a threshold change is a decision record plus a full re-freeze, never an in-place edit.",
 
-  "model_identity_note": "The frozen model is the merged N06+N07 tree in this commit: src/gf180_dx7/sysex.py plus src/gf180_dx7/model/{__init__,operator,envelope,algorithm,pitch,tables,integrated,poly}.py, byte-unchanged from the N06/N07 merges. The bundle renders every case through the D00 polyphonic manager (src/gf180_dx7/model/poly.py) around the integrated single-note composition (src/gf180_dx7/model/integrated.py); the build additionally asserts byte-equality of the two layers on the single-note dev cases.",
+  "model_identity_note": "The frozen model is the merged N06+N07 tree: src/gf180_dx7/sysex.py plus src/gf180_dx7/model/{__init__,operator,envelope,algorithm,pitch,tables,integrated,poly}.py. The nine model/ modules are byte-unchanged from the N06/N07 merges; sysex.py is the DR-0016 revision (encode-side feedback mask, see refreeze), which renders every re-renderable case byte-identically to the DR-0007 bundle. The bundle renders every case through the D00 polyphonic manager (src/gf180_dx7/model/poly.py) around the integrated single-note composition (src/gf180_dx7/model/integrated.py); the build additionally asserts byte-equality of the two layers on the single-note dev cases.",
 
   "dev_set": {
     "definition": "The N06-exact single-note registry set (docs/N06-INTEGRATED-MODEL.md section 4.2, 23 cases) plus the N07 wrapper-valid poly set (docs/N07-POLY-MODEL.md section 4, 4 registry cases + 3 dev32 velocity-contrast entries).",
@@ -132,7 +132,7 @@
     "dev32_sha256": "ad0a30ac43801af3f86a466c5a8d498c7425d0ac2bfc813e512b480a81a7f3c0",
     "model_modules": {
       "src/gf180_dx7/__init__.py": "5da6bbd19a9693bac8665641be98e6fb71d659efaf98319628b514ca8d28ab78",
-      "src/gf180_dx7/sysex.py": "4c373c7fb9ef5099fa20a7c1daf01685a85868c155c857a1271a0a8b1245ec4e",
+      "src/gf180_dx7/sysex.py": "55907a02d7874e1591092ed7e156ba2adf8d5d1f4108b6be57f7f4f3337678e2",
       "src/gf180_dx7/model/__init__.py": "d2e5917c35482aa5b6e69c8e1b5907e531456914c7ee3a422c6c24e00060c132",
       "src/gf180_dx7/model/operator.py": "b82a08441905cc6821b90b1f937771992963c8cd7de385400268e9824c53e6ff",
       "src/gf180_dx7/model/envelope.py": "06c3f371d0d13c548689699b8bac674528f976e2346a47e0f33c10dbdd5bbbb4",
@@ -142,6 +142,17 @@
       "src/gf180_dx7/model/integrated.py": "ff69a6ec8cf77430b66f53aa472faa80fa8096dd350a645e311946366061e7f3",
       "src/gf180_dx7/model/poly.py": "a5b80e887db9c8ef298ef774773a6618041ac4e50fcb6f19031ef14305441a12"
     }
+  },
+
+  "refreeze": {
+    "record": "docs/decision-records/0016-release-refreeze-sysex-feedback-mask.md",
+    "date": "2026-12-27",
+    "issue": "https://github.com/2AMLogic/gf180-dx7/issues/342",
+    "predecessor_bundle_sha256": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
+    "reason": "src/gf180_dx7/sysex.py changed: encode_bank validated feedback against 0x0F while the packed form and the decoder use three bits, so feedback 8-15 silently overwrote oscillator key sync on bank export. The change is encode-side only and no bundle case renders through it; every case the pinned archive lets a host re-render reproduces its DR-0007 vector byte-identically.",
+    "unchanged": "Case selection, thresholds, exclusions, registry, numeric profile and dev32 bindings are the DR-0007 ones; the nine model/ modules are byte-unchanged.",
+    "archive_gated_rows": "dev32-03/06/30 are re-rendered wherever the pinned archive is present; an archive-less build may carry them unchanged from the pinned predecessor bundle, which leaves the covered content identical and is recorded in the manifest provenance. The verifier reports them NOT_RUN where the archive is absent.",
+    "retained_challenge_record": "reference/release/challenge-results-dr0007.json"
   },
 
   "known_gaps": [

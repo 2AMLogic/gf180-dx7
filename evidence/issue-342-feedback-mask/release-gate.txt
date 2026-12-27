@@ -1,0 +1,21 @@
+# Release qualification gate on this tree: fails until an evaluated challenge is committed
+# command: python3 -m unittest discover -s tests -p test_n08_release.py
+.F...........................................n08_verify_release: NOT_RUN — no bundle at /tmp/tmpa1096div/absent (the committed release must exist)
+..
+======================================================================
+FAIL: test_every_preregistered_case_present_and_exact (test_n08_release.TestChallengeRecord.test_every_preregistered_case_present_and_exact)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/tests/test_n08_release.py", line 682, in test_every_preregistered_case_present_and_exact
+    self._assert_qualified(self.results)
+  File "/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/tests/test_n08_release.py", line 650, in _assert_qualified
+    self.assertEqual(row["verdict"], "AGREE_EXACT",
+AssertionError: 'NOT_RUN' != 'AGREE_EXACT'
+- NOT_RUN
++ AGREE_EXACT
+ : alg-05: pinned oracle binary unavailable: oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first
+
+----------------------------------------------------------------------
+Ran 47 tests in 97.878s
+
+FAILED (failures=1)

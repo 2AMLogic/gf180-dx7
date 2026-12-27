@@ -25,7 +25,9 @@ Done and evidenced in the tree:
 - Reference stack, codec, catalog, comparator, traces, registry (E1;
   `reference/`, `corpus/`, `docs/COMPARE-CONTRACT.md`).
 - Integer models N01 to N08 and the frozen release (`docs/N08-RELEASE.md`,
-  `spec/release-vectors-v1.json`, DR-0007).
+  `spec/release-vectors-v1.json`, DR-0007; re-frozen by DR-0016 for the
+  #342 codec fix with byte-identical vectors — its oracle challenge is
+  NOT_RUN until #279 runs on an oracle-equipped host).
 - RTL H01 to H08: module benches, the integrated core and the pin-level
   chassis (`rtl/`, `docs/H07-CORE.md`, `docs/H08-PIN.md`). The core was
   refrozen twice (DR-0011, DR-0012); DR-0012 is the current pin.
@@ -68,7 +70,8 @@ is BLOCKED through `oracle-identity`. And four nodes (`registry`, `fpga`,
 registered in `src/gf180_dx7/capabilities.py`. `numeric-profile`,
 `fixed-model`, `rtl-core` and `rtl-exact` are now registered and all display
 BLOCKED on prerequisites. Their local verdicts are STALE, NOT_RUN, PASS and
-NOT_RUN respectively; a NOT_RUN is never a pass.
+NOT_RUN respectively. The DR-0016 `rtl-exact` stamp covers 23 bit-exact
+Icarus cases and records 11 ungraded cases.
 
 **Governing decisions.** DR-0013 (fidelity first, area second): the 16-note
 core stays the reference design, and place, CTS and route wait for an

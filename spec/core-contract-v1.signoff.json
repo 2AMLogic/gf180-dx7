@@ -1,6 +1,6 @@
 {
   "status": "proposed",
-  "contract_sha256": "fee6b7ea5ac08cede9547216f5b9edc074b21f54095277aa667e1114aaab65c1",
+  "contract_sha256": "6374afd53a99334e1d26a60af42b4b1c648b5e40d37cf5650ea766be0dcc673f",
   "rows": [
     {
       "id": "op_evals",

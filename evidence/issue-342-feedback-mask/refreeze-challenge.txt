@@ -1,0 +1,11 @@
+# DR-0016 re-freeze: frozen-release verification + challenge run on the re-frozen bundle
+# host: Linux dispatch worker (python 3.12.3); the pinned oracle binary (/Users/joseph/dx7-oracle-marki/dx7-oracle, sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42) and the pinned DX7_AllTheWeb archive are absent on this host
+# command: python3 tools/n08_challenge.py --verify-release --record-not-run --results reference/release/challenge-results.json
+NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+n08_verify_release: PASS — bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED
+GUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)
+n08_challenge: NOT_RUN — 21 preregistered challenge case(s) at frozen thresholds: 0 AGREE_EXACT, 0 FAIL (bounded findings), 0 MODEL_MISMATCH, 21 NOT_RUN; results: reference/release/challenge-results.json
+GUARDED_SKIP: 21 challenge row(s) did not run (NOT_RUN rows are never passes)
+exit=2 (2 = NOT_RUN: the oracle comparison did not run; never reported as a pass)

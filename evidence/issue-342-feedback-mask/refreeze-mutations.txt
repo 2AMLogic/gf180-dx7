@@ -1,0 +1,4 @@
+# DR-0016 re-freeze: live mutation battery against the re-frozen bundle
+# command: python3 tools/n08_mutations.py
+n08_mutations: PASS — 5/5 mutation(s) detected by the release verification; results: /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/reference/release/mutation-results.json
+exit=0

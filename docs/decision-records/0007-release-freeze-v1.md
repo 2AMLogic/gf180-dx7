@@ -4,6 +4,8 @@
 - **Status:** Proposed
 - **Date:** 2026-09-20
 - **Deciders:** loom-builder (agent), pending owner review
+- **Re-frozen by:** [DR-0016](0016-release-refreeze-sysex-feedback-mask.md)
+  (bundle hash and model identity; every decision below otherwise stands)
 - **Related issues:** #24 (N08); grounds #2 epic H-series conformance (H03+);
   builds on #22 (N06), #23 (N07), #13 (R06), #15 (N01 numeric profile)
 

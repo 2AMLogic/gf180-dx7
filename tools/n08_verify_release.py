@@ -148,12 +148,19 @@ def verify_release(release_dir: Path, *, only: list[str] | None = None,
                  f"{manifest.get('bundle_sha256', '')[:12]})")
 
     # 5: re-render through the frozen model -------------------------------
-    cases = [c for c in covered.get("cases", [])
-             if c.get("status") != "NOT_RUN"]
+    cases = []
+    for c in covered.get("cases", []):
+        if c.get("status") != "NOT_RUN":
+            cases.append(c)
+        elif only is None or c["id"] in only:
+            rows.append({"check": "case", "case": c["id"], "status": "NOT_RUN",
+                         "detail": "bundle row has no vector: "
+                                   + str(c.get("retention_refused")
+                                         or c.get("reason"))})
     if only is not None:
         want = set(only)
         cases = [c for c in cases if c["id"] in want]
-        missing = want - {c["id"] for c in cases}
+        missing = want - {c["id"] for c in covered.get("cases", [])}
         if missing:
             fail("selection", f"--only names cases outside the bundle: "
                               f"{sorted(missing)}")
@@ -189,7 +196,9 @@ def verify_release(release_dir: Path, *, only: list[str] | None = None,
                              "status": "PASS",
                              "detail": "pcm sha256 + trace reproduce"})
 
-    exit_code = 1 if any(r["status"] == "FAIL" for r in rows) else 0
+    statuses = {r["status"] for r in rows}
+    # nothing passed and nothing failed is NOT_RUN, never PASS
+    exit_code = 1 if "FAIL" in statuses else 0 if "PASS" in statuses else 2
     return exit_code, rows
 
 

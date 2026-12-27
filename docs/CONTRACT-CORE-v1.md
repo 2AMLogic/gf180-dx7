@@ -11,7 +11,8 @@
   `tools/h03_budget_check.py`; item 6 view regenerated into
   [`spec/core-contract-v1.signoff.json`](../spec/core-contract-v1.signoff.json)
   by `tools/gen_item6_view.py`.
-- **Inputs:** N08 frozen release (`reference/release/`, bundle `81bcc43c…`);
+- **Inputs:** N08 frozen release (`reference/release/`, bundle `1e892266…`,
+  re-frozen by DR-0016 with vectors byte-identical to the DR-0007 bundle);
   H01 operator probe (1 clk/eval measured, `evidence/h01-operator-probe/`);
   H02 storage probe (38,781 mapped flops, 2R+1W port structure,
   `evidence/h02-storage-probe/`); N01 §6/§7 schedule and storage facts; N03

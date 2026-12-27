@@ -1909,12 +1909,12 @@
   },
   {
    "path": "tools/u02_candidates.py",
-   "sha256": "366496458bab0433e47ab2baf5e62544b51e4f8c641dc45f38f2735783dce9ba",
+   "sha256": "459ee0abe9485e4c5bc262828f299baec57709929e238f505bb9b6ca47f96a73",
    "reason": "locally authored U02 candidate pre-selection + one-sitting listening-kit tool (issue #35): deterministic documented heuristics over decoded catalog parameters, kit emission, render-kit driver around the external GPL oracle via tools/audition.py; no taste judgments, no upstream bytes; re-pinned after the clean-instance enumeration moved to tools/catalog_instances.py (issue #285), catalog-only provenance; re-pinned for issue #348: render-kit resume keeps skipping only a verified cache (render-summary.json parses as a JSON object and every phrase render.wav is a non-empty, well-formed mono 16-bit 48 kHz WAV) instead of trusting file presence"
   },
   {
    "path": "tests/test_u02_kit.py",
-   "sha256": "5c4088d7c32978f6fad08143c308d04e4d9df7c173d0f597ea366e01b3bebad8",
+   "sha256": "a385059da0e61c82ac1f9f54ca8182d20d7b839c9d5c04bc282eb6644c448c17",
    "reason": "locally authored U02 kit test suite (issue #35): manifest schema/coverage, dev32+favorite exclusion, catalog resolution, kit byte-regeneration minus timestamps, mutation negative controls, zip/oracle guarded skips with reasons; no upstream bytes; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); re-pinned for issue #348: zip/oracle-free render-kit resume suite (temporary REPO_ROOT, stubbed renderer, per-defect call counts, presence-only negative control)"
   },
   {

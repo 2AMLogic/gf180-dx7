@@ -302,6 +302,11 @@ def wav_bytes(frames: int, channels: int = 1, width: int = 2,
     return buf.getvalue()
 
 
+def riff_chunk(kind: bytes, payload: bytes) -> bytes:
+    return (kind + struct.pack("<I", len(payload)) + payload
+            + b"\0" * (len(payload) % 2))
+
+
 class TestRenderKitResume(unittest.TestCase):
     """render-kit resume (issue #348, operator ruling r38-f42 option a): a
     cached render dir is complete only when its summary parses as a JSON
@@ -344,19 +349,16 @@ class TestRenderKitResume(unittest.TestCase):
             path.parent.mkdir()
             path.write_bytes(wav)
 
-    @contextlib.contextmanager
     def forbid_fifo_reads(self):
         """Fail, rather than block forever, if a FIFO is ever read."""
-        def guard(real):
-            def read(path, *args, **kwargs):
-                if path.is_fifo():
-                    raise AssertionError(f"read of FIFO {path}")
-                return real(path, *args, **kwargs)
-            return read
+        real_open = Path.open
 
-        with mock.patch.object(Path, "read_text", guard(Path.read_text)), \
-                mock.patch.object(Path, "read_bytes", guard(Path.read_bytes)):
-            yield
+        def checked_open(path, *args, **kwargs):
+            if path.is_fifo():
+                raise AssertionError(f"open of FIFO {path}")
+            return real_open(path, *args, **kwargs)
+
+        return mock.patch.object(Path, "open", checked_open)
 
     def run_kit(self, exit_code: int = 0):
         """render_kit with the stubbed renderer returning `exit_code`;
@@ -399,11 +401,16 @@ class TestRenderKitResume(unittest.TestCase):
             path.unlink()
             os.mkfifo(path)
 
-        def patch_wav(index: int, offset: int, fmt: str, value: int,
-                      tail: bytes = b""):
-            blob = bytearray(full + tail)
+        def patch_wav(index: int, offset: int, fmt: str, value: int):
+            blob = bytearray(full)
             struct.pack_into(fmt, blob, offset, value)
             self.phrase_wav(index).write_bytes(bytes(blob))
+
+        fmt_chunk, data_chunk = full[12:36], full[36:]
+
+        def replace_chunks(*chunks: bytes):
+            wave_form = riff_chunk(b"RIFF", b"WAVE" + b"".join(chunks))
+            self.phrase_wav(0).write_bytes(wave_form)
 
         defects = {
             "fmt chunk extends beyond the RIFF container":
@@ -411,7 +418,18 @@ class TestRenderKitResume(unittest.TestCase):
             "data length one byte over the bytes present":
                 lambda: patch_wav(10, 40, "<I", 129),
             "odd data length, all declared bytes present":
-                lambda: patch_wav(10, 40, "<I", 129, tail=b"\0"),
+                lambda: replace_chunks(fmt_chunk, riff_chunk(b"data", b"x")),
+            "ancillary chunk after data extends beyond RIFF":
+                lambda: replace_chunks(fmt_chunk, data_chunk,
+                                       b"JUNK" + struct.pack("<I", 2)),
+            "partial trailing chunk header":
+                lambda: replace_chunks(fmt_chunk, data_chunk, b"JUNK"),
+            "data before format": lambda: replace_chunks(data_chunk, fmt_chunk),
+            "duplicate data":
+                lambda: replace_chunks(fmt_chunk, data_chunk, data_chunk),
+            "truncated fmt extension":
+                lambda: replace_chunks(riff_chunk(b"fmt ", full[20:36] + b"\2\0"),
+                                       data_chunk),
             "12-bit WAV":
                 lambda: patch_wav(11, 34, "<H", 12),
             "summary holds NaN":
@@ -469,6 +487,32 @@ class TestRenderKitResume(unittest.TestCase):
         result, out, calls = self.run_kit(exit_code=2)
         self.assertEqual((result, calls), (0, 0), out)
         self.assertIn("0 rendered, 1 already complete", out)
+
+    def test_tagged_wav_is_skipped_without_rendering(self):
+        self.seed_cache()
+        path = self.phrase_wav(0)
+        original = path.read_bytes()
+        title = riff_chunk(b"LIST", b"INFO" + riff_chunk(b"INAM", b"Take one\0"))
+        fmt, data = original[12:36], original[36:]
+        formats = (fmt, riff_chunk(b"fmt ", original[20:36] + b"\0\0"))
+        for fmt_chunk in formats:
+            with self.subTest(fmt_size=len(fmt_chunk) - 8):
+                chunks = riff_chunk(b"JUNK", b"x") + fmt_chunk + title + data
+                path.write_bytes(riff_chunk(b"RIFF", b"WAVE" + chunks))
+                with wave.open(str(path), "rb") as wav:
+                    self.assertEqual(wav.readframes(wav.getnframes()), original[44:])
+                result, out, calls = self.run_kit(exit_code=2)
+                self.assertEqual((result, calls), (0, 0), out)
+                self.assertIn("0 rendered, 1 already complete", out)
+
+    def test_wav_too_large_for_riff_renders_once(self):
+        self.seed_cache()
+        # The first file's length minus the 8-byte RIFF header exceeds uint32.
+        oversized = mock.Mock(st_size=2**32 + 8)
+        with mock.patch.object(os, "fstat", return_value=oversized):
+            result, _out, calls = self.run_kit(exit_code=2)
+        self.assertIsInstance(result, self.mod.NotRun)
+        self.assertEqual(calls, 1)
 
     def test_renderer_leaving_no_output_is_called_again_each_run(self):
         self.renderer.run.return_value = subprocess.CompletedProcess([], 0)

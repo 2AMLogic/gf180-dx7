@@ -1004,26 +1004,48 @@ def preflight_oracle() -> None:
 
 
 def cached_wav_valid(path: Path, rate: int) -> bool:
-    """True when `path` is a regular file laid out exactly as write_wav16
-    (tools/render_reference.py) writes it: the canonical 44-byte header for
-    mono 16-bit PCM at `rate`, followed by more than 0 whole frames, with
-    both declared lengths equal to the bytes present. The header is compared
-    byte for byte rather than parsed, because the stdlib wave module rounds
-    bit depth and data length. Never raises for a missing or unreadable
-    file -- it is simply invalid."""
+    """Check RIFF chunk boundaries and the renderer's mono 16-bit PCM format.
+
+    Read the encoded lengths and bit depth directly because the wave module
+    rounds them to whole frames and bytes. Ancillary chunks may occur
+    anywhere, including after the sample data.
+    """
     try:
         if not path.is_file():  # before reading: a FIFO would block
             return False
-        blob = path.read_bytes()
-    except OSError:
+        with path.open("rb") as wav:
+            file_size = os.fstat(wav.fileno()).st_size
+            # An unrepresentable file size cannot match the uint32 RIFF length.
+            header = struct.unpack("<4sI4s", wav.read(12))
+            if header != (b"RIFF", file_size - 8, b"WAVE"):
+                return False
+            have_fmt = have_data = False
+            while wav.tell() < file_size:
+                kind, size = struct.unpack("<4sI", wav.read(8))
+                next_chunk = wav.tell() + size + size % 2  # RIFF word padding
+                if next_chunk > file_size:
+                    return False
+                if kind == b"fmt ":
+                    if have_fmt or size < 16:
+                        return False
+                    fmt = struct.unpack("<HHIIHH", wav.read(16))
+                    if fmt != (1, 1, rate, 2 * rate, 2, 16):
+                        return False
+                    if size > 16:  # WAVEFORMATEX adds a counted extension
+                        if size < 18:
+                            return False
+                        extra_size, = struct.unpack("<H", wav.read(2))
+                        if extra_size != size - 18:
+                            return False
+                    have_fmt = True
+                elif kind == b"data":
+                    if not have_fmt or have_data or size == 0 or size % 2:
+                        return False
+                    have_data = True
+                wav.seek(next_chunk)
+            return have_data
+    except (OSError, struct.error):
         return False
-    n_data = len(blob) - 44
-    if n_data <= 0 or n_data % 2:
-        return False
-    header = struct.pack(
-        "<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + n_data, b"WAVE",
-        b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16, b"data", n_data)
-    return blob.startswith(header)
 
 
 def _reject_constant(token: str):

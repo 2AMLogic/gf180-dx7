@@ -1554,13 +1554,13 @@
   },
   {
    "path": "tools/storage_probe_synth.py",
-   "sha256": "8c254673084b09ce27808e57d7b6014f2983d3ef3f0524cbebdc2d38f9d35033",
-   "reason": "locally authored H02 yosys synth + flop-gate + SRAM-macro analysis tool (issue #21); stdlib only, no upstream bytes; parse_stat asserts single-module transcript shape (exactly one 'Chip area for module' block, no design-hierarchy section) and raises instead of reporting a per-module block as the design total (issue #95); re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); yosys -V probe moved to the locally authored tools/yosys_run.py (this tool keeps its own CouldNotRun wrapper) (issue #146, catalog-only provenance audited); run_yosys keeps its script construction and delegates the subprocess/log/failure tail to the shared helper tools/yosys_run.run_yosys_script (issue #296, catalog-only provenance audited); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; CheckFailure/CouldNotRun moved to the locally authored tools/verdict_errors.py and imported (issue #176, catalog-only provenance audited); re-pinned for issue #299: the stdout summary's two unguarded :.1f area sites now format through the shared None-safe fmt_area imported from the locally authored tools/probe_synth.py (an absent chip/dff area line prints n/a instead of raising TypeError after the report was written; report values, gate predicates and exit-code semantics untouched; catalog-only provenance audited, no upstream bytes)"
+   "sha256": "a9a01333bee89b135617f2cb0ab377cd7fe258f50cfb26c64737fd57815d163e",
+   "reason": "locally authored H02 yosys synth + flop-gate + SRAM-macro analysis tool (issue #21); stdlib only, no upstream bytes; parse_stat asserts single-module transcript shape (exactly one 'Chip area for module' block, no design-hierarchy section) and raises instead of reporting a per-module block as the design total (issue #95); re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); yosys -V probe moved to the locally authored tools/yosys_run.py (this tool keeps its own CouldNotRun wrapper) (issue #146, catalog-only provenance audited); run_yosys keeps its script construction and delegates the subprocess/log/failure tail to the shared helper tools/yosys_run.run_yosys_script (issue #296, catalog-only provenance audited); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; CheckFailure/CouldNotRun moved to the locally authored tools/verdict_errors.py and imported (issue #176, catalog-only provenance audited); re-pinned for issue #299: the stdout summary's two unguarded :.1f area sites now format through the shared None-safe fmt_area imported from the locally authored tools/probe_synth.py (an absent chip/dff area line prints n/a instead of raising TypeError after the report was written; report values, gate predicates and exit-code semantics untouched; catalog-only provenance audited, no upstream bytes); issue #357: the local copy of the issue #95 single-module guard (its HIER_MARK/MODULE_AREA_RE/TOP_AREA_RE and both refusals) removed -- assert_single_module_stat(log) is now a thin wrapper on the locally authored tools/single_module_stat.assert_single_module_stat, passing this tool's module name and CheckFailure and still returning the 0-or-1 area strings; parse_stat's DFF matching, mapped count and five-field report untouched (committed full/strip transcripts replay field-for-field, the four non-flat inputs are refused with identical diagnostics); catalog-only provenance audited, no upstream bytes"
   },
   {
    "path": "tests/test_storage_probe.py",
-   "sha256": "f700d1863196da839a79b772a0f20f4a92839a24ad3c7c66992694418f4610e1",
-   "reason": "locally authored H02 test suite (issue #21); accounting reconciliation, live flop gate + strip-observability negative control, independent macro tiling arithmetic, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; TestRunYosysSharedTail added for the shared run_yosys_script tail (issue #296), catalog-only provenance; TestMainAbsentAreaLines added for issue #299 (main() driven by a fake yosys over transcripts with absent chip/dff area lines: exit 1, n/a summary, null report areas; plus the present-area summary text pin), catalog-only provenance"
+   "sha256": "676464b184c8d8eac0c68afa6d5fcd40d12ada5434f5cbba994f3231467fc9ab",
+   "reason": "locally authored H02 test suite (issue #21); accounting reconciliation, live flop gate + strip-observability negative control, independent macro tiling arithmetic, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; TestRunYosysSharedTail added for the shared run_yosys_script tail (issue #296), catalog-only provenance; TestMainAbsentAreaLines added for issue #299 (main() driven by a fake yosys over transcripts with absent chip/dff area lines: exit 1, n/a summary, null report areas; plus the present-area summary text pin), catalog-only provenance; issue #357: the guard cases extended for the guard shared with tools/single_module_stat.py -- all four non-flat inputs (hierarchy marker alone, top-module area line alone, the hierarchical and two-block fixtures) refused through parse_stat and the assert_single_module_stat entry point with this tool's CheckFailure and a diagnostic naming storage_probe, the entry point's 0-or-1 area strings, both committed reports field-for-field, and a sentinel substituted into the shared module's HIER_MARK refused (a local copy of the guard would accept it); catalog-only provenance, no upstream bytes"
   },
   {
    "path": "rtl/operator_probe.v",
@@ -1584,8 +1584,8 @@
   },
   {
    "path": "tests/test_h01.py",
-   "sha256": "31e9a4d856c1a617a04d3915362f5a78c872cf46cf742eeca90c70d325691e69",
-   "reason": "locally authored H01 test suite (issue #20); vector determinism, live bit-exact equivalence, mutant + strip negative controls, committed-evidence freshness, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes)"
+   "sha256": "3ca88cb00f9d828af32c8696537bf5c9ecff425e5a9a52f4298dd387423a93f3",
+   "reason": "locally authored H01 test suite (issue #20); vector determinism, live bit-exact equivalence, mutant + strip negative controls, committed-evidence freshness, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes); issue #337: the single-module stat-parser assertion cases (TestSynthStatSingleModuleGuard, issues #95/#119) moved to the parameterized tests/test_single_module_stat.py suite shared with the other three probes, every per-probe positive replay and negative control unchanged; the now-unused `import re` dropped (locally authored, no upstream bytes); re-pinned at merge"
   },
   {
    "path": "src/gf180_dx7/model/algorithm.py",
@@ -1764,8 +1764,8 @@
   },
   {
    "path": "tests/test_h04.py",
-   "sha256": "85e1ea86c08bae664652f299e2e0cf88122c28adc8bf3dfbd5a402112c6c672e",
-   "reason": "locally authored H04 test suite (issue #26): deterministic vector generation, battery coverage recomputation, sr_multiplier formula re-derivation + profile cross-check, exhaustive //20 identity check, live equivalence/budget/hazard gate, three negative controls, committed-evidence freshness (STALE detection), RTL hygiene and doc anchors; no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes); issue #315: tests --mutants-only with timing and SRM suppressed individually, checking both control results and the overall verdict for each survivor and for both mutations detected"
+   "sha256": "ee5eafcbf17ee55e04a03634072b49b0f1f7b2b88e086f18d9fcaebe6c10baaa",
+   "reason": "locally authored H04 test suite (issue #26): deterministic vector generation, battery coverage recomputation, sr_multiplier formula re-derivation + profile cross-check, exhaustive //20 identity check, live equivalence/budget/hazard gate, three negative controls, committed-evidence freshness (STALE detection), RTL hygiene and doc anchors; no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes); issue #315: tests --mutants-only with timing and SRM suppressed individually, checking both control results and the overall verdict for each survivor and for both mutations detected; issue #337: the single-module stat-parser assertion cases (TestSynthStatSingleModuleGuard, issues #95/#119) moved to the parameterized tests/test_single_module_stat.py suite shared with the other three probes, every per-probe positive replay and negative control unchanged (locally authored, no upstream bytes); re-pinned at merge"
   },
   {
    "path": "docs/H04-ENV-RTL.md",
@@ -1804,8 +1804,8 @@
   },
   {
    "path": "tests/test_h05.py",
-   "sha256": "156b29262957b4327bbe34edb98856a59668bd56108b735f57bfe053c620f4bc",
-   "reason": "locally authored H05 test suite (issue #27); table regeneration identity + decode guard, live bit-exact conformance, four negative controls (oporder >= 28 algorithms, fbsign, fbdelay, mutated hex sha-pin), synthesis + strip gates, committed-evidence freshness, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
+   "sha256": "4011b7ebf3e29404aee3a4b0ccf08a274b70f20a65a3f26d2b27685d2465317e",
+   "reason": "locally authored H05 test suite (issue #27); table regeneration identity + decode guard, live bit-exact conformance, four negative controls (oporder >= 28 algorithms, fbsign, fbdelay, mutated hex sha-pin), synthesis + strip gates, committed-evidence freshness, no upstream bytes; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; issue #337: the single-module stat-parser assertion cases (TestSynthStatSingleModuleGuard, issues #95/#119) moved to the parameterized tests/test_single_module_stat.py suite shared with the other three probes, every per-probe positive replay and negative control unchanged; the now-unused `import re` dropped (locally authored, no upstream bytes); re-pinned at merge"
   },
   {
    "path": "docs/H05-ROUTING-RTL.md",
@@ -1834,8 +1834,8 @@
   },
   {
    "path": "tests/test_h06.py",
-   "sha256": "677a42fead3bcf4a047b1c8601dedd2090a4617f2cc1cc6a287ac30bdcb03c42",
-   "reason": "locally authored H06 test suite (issue #28): determinism, issue-requirement coverage, live equivalence + negative controls, static per-sample-host interface guard with resolution proof, link-budget math, committed-evidence freshness, doc anchors; stdlib only; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes)"
+   "sha256": "f6cad91467821edd36423882d72eb1e61138ab37b9c27f2d4061fd9d04160687",
+   "reason": "locally authored H06 test suite (issue #28): determinism, issue-requirement coverage, live equivalence + negative controls, static per-sample-host interface guard with resolution proof, link-budget math, committed-evidence freshness, doc anchors; stdlib only; single-module stat-parser assertion cases: committed yosys_full.log replay + synthetic multi-module negative controls (issue #95); issue #119: adds a top-module-area-only transcript negative control asserting this tool's CheckFailure and module name after the guard moved into tools/single_module_stat.py; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; mutually-exclusive mode-flag rejection test added (issue #312, locally authored, no upstream bytes); issue #337: the single-module stat-parser assertion cases (TestSynthStatSingleModuleGuard, issues #95/#119) moved to the parameterized tests/test_single_module_stat.py suite shared with the other three probes, every per-probe positive replay and negative control unchanged (locally authored, no upstream bytes); re-pinned at merge"
   },
   {
    "path": "tools/hierarchy_stat.py",
@@ -1844,8 +1844,8 @@
   },
   {
    "path": "tools/single_module_stat.py",
-   "sha256": "f1092888c2e673612f7d6907aebe69325ddfdb8ca2c19f6644927af1fcdeae9d",
-   "reason": "locally authored shared single-module yosys stat-transcript parser (issue #119): the issue #95 single-module guard (raise on a design-hierarchy section, a Chip area for top module line, or more than one Chip area for module block) and the cell/area parsing, moved verbatim out of the four locally authored tools/h01_synth.py, h04_synth.py, h05_synth.py, h06_synth.py, which keep their own parse_stat and CheckFailure; no upstream source, no upstream bytes, stdlib only"
+   "sha256": "c92a91e69e3bb5cfe15b9713f1f6971e237d2ce0183eca1e075b551ef6025ca9",
+   "reason": "locally authored shared single-module yosys stat-transcript parser (issue #119): the issue #95 single-module guard (raise on a design-hierarchy section, a Chip area for top module line, or more than one Chip area for module block) and the cell/area parsing, moved verbatim out of the four locally authored tools/h01_synth.py, h04_synth.py, h05_synth.py, h06_synth.py, which keep their own parse_stat and CheckFailure; no upstream source, no upstream bytes, stdlib only; issue #357: the guard separated out as assert_single_module_stat(log, module, failure), returning the 0-or-1 per-module area strings -- parse_single_module_stat calls it unchanged, and the second copy of the issue #95 guard in the locally authored tools/storage_probe_synth.py is replaced by a thin wrapper on it (the H02 report parser stays in that tool); catalog-only provenance audited, no upstream bytes"
   },
   {
    "path": "tools/verdict_errors.py",
@@ -2269,8 +2269,8 @@
   },
   {
    "path": "evidence/h03-event-admission/run_probe.py",
-   "sha256": "d78c930be12a7908f257ec1f4e3433a3d4f56a06df8f9cc7a7f43eacfe17e68b",
-   "reason": "locally authored Verilator 5.050 runner/checker for the H03 SPI event-admission probe (issue #339); stdlib only, no upstream bytes"
+   "sha256": "be916a4ffacc3363609c56984e2b6c11d49290bfebe9e0b5e85656a6a2ece548",
+   "reason": "locally authored Verilator 5.050 runner/checker for the H03 SPI event-admission probe (issue #339); stdlib only, no upstream bytes; issue #349: a failed bench build is raised as a distinct BuildFailure and reported as exit 3 so the live test can tell an unusable C++ toolchain (NOT_RUN) from a project regression (FAIL)"
   },
   {
    "path": "evidence/h03-event-admission/results.json",
@@ -2279,8 +2279,8 @@
   },
   {
    "path": "tests/test_h03_admission_probe.py",
-   "sha256": "670da90f3b3eb1cac6c4e7439abc6dde5a33ebcd89d96073ff89a24f7dcceb2c",
-   "reason": "locally authored wave-lane live Verilator reproduction test for evidence/h03-event-admission/results.json (issue #339); guarded-skips NOT_RUN without verilator; no upstream bytes"
+   "sha256": "d214d881e44e559b1cd8738996b20d0d7a140096fd47e01665480aca36921ca3",
+   "reason": "locally authored wave-lane live Verilator reproduction test for evidence/h03-event-admission/results.json (issue #339); guarded-skips NOT_RUN without verilator; no upstream bytes; issue #349: a failed bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN naming the host and compiler fix, project or inconclusive -> FAIL with the runner's diagnostic), with Verilator-independent verdict-mapping regression cases"
   },
   {
    "path": "tests/oracle_harness.py",

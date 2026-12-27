@@ -115,6 +115,7 @@ corpus/u02-candidates/renders/
 .loom/account-health.json
 .loom/account-health.lock
 .loom/account-ranking.codex
+.loom/codex-quota-releases.json
 .loom/CANARY
 .loom/*.log
 .loom/*.sock
@@ -123,6 +124,7 @@ corpus/u02-candidates/renders/
 .loom/.install.lock
 .loom/logs/
 .loom/.resync-in-progress
+.loom/.*-*-started
 .loom/gh-config/
 .loom/gh-config.*/
 .loom/gh-config-*/

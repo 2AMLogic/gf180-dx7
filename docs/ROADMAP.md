@@ -36,12 +36,15 @@ Done and evidenced in the tree:
 - H10 mapped synthesis on the DR-0011 core (`docs/H10-GF180-FEASIBILITY.md`),
   closed as completed for the mapped-feasibility deliverable (#32): the
   smallest measured cell area is 14.3x the quarter-slot core, and
-  synthesis-stage setup slack is negative. The report is marked STALE since
-  DR-0012; its figures are lower bounds for the current pin.
+  synthesis-stage static timing on DR-0011 has −92.937 ns worst setup slack.
+  The report is marked STALE since DR-0012; its area, instance count and
+  utilisation figures are lower bounds for the current pin. It gives no slack
+  bound for DR-0012.
 
-Not done: no FPGA capture, no placement, CTS, routing or layout, no STA, no
-listening records. Two published interface rules have a recorded conformance
-verdict of FAIL against the RTL (#350).
+Not done: no FPGA capture, no placement, CTS, routing or layout, no
+post-route timing, no STA evidence for signoff item 5, no listening records.
+Two published interface rules have a recorded conformance verdict of FAIL
+against the RTL (#350).
 
 **Design-evidence checklist (`signoff/signoff.json`, klt 0.8.0): not T1,
 2 of 11 items met.** Tracker: #151.
@@ -63,9 +66,9 @@ run on a host without the pinned Dexed tree (#281); every node downstream
 is BLOCKED through `oracle-identity`. And four nodes (`registry`, `fpga`,
 `gf180`, `instrument`) still declare a `planned:` check with nothing
 registered in `src/gf180_dx7/capabilities.py`. `numeric-profile`,
-`fixed-model`, `rtl-core` and `rtl-exact` are now registered; their local
-verdicts stay BLOCKED on that chain, and `fixed-model` and `rtl-exact`
-recorded guarded skips, which are never a pass.
+`fixed-model`, `rtl-core` and `rtl-exact` are now registered and all display
+BLOCKED on prerequisites. Their local verdicts are STALE, NOT_RUN, PASS and
+NOT_RUN respectively; a NOT_RUN is never a pass.
 
 **Governing decisions.** DR-0013 (fidelity first, area second): the 16-note
 core stays the reference design, and place, CTS and route wait for an
@@ -99,9 +102,12 @@ contract) and its amendment DR-0015 are both still `Proposed`.
   `not_applicable`, never `met`.
 - **Re-stamp the oracle chain on an equipped host:** `reference-pin` (#281),
   then `oracle-identity`, `renderer`, `comparator`, `traces`, and the live
-  `fixed-model` challenge (#279). Done when each reads PASS, or a guarded
-  NOT_RUN where the pinned oracle binary is absent. Any registry edit stales
-  every stamp, so re-stamp once after such edits land, not per edit.
+  `fixed-model` challenge (#279). Stop if a required input is missing: #281
+  needs a verified R01 Dexed clone (otherwise keep the STALE record), and #279
+  needs the pinned oracle binary and patch archive. #279 is done only with all
+  21 cases compared, zero skips and a local PASS; the other nodes are done
+  when each records a local PASS. Any registry edit stales every stamp, so
+  re-stamp once after such edits land, not per edit.
 - **Re-stamp `corpus-dev32` and the U02 manifest generator digests (#290)**
   on a host holding the pinned archive.
 - **Register a check for the `registry` node.** Candidate in the tree:
@@ -133,9 +139,9 @@ contract) and its amendment DR-0015 are both still `Proposed`.
   record.
 - **#103, #101:** need the heavy synthesis host in an attended session; a
   7.75 GB run was killed in `techmap` (`evidence/issue-98-exp-refreeze/`).
-- **#281, #279, #290:** operator-held; each needs a host with the pinned
-  Dexed tree, oracle binary or patch archive, which the repo does not
-  redistribute.
+- **#281, #279, #290:** operator-held, on inputs the repo does not
+  redistribute. #281 needs the pinned Dexed tree, #279 both the oracle binary
+  and the patch archive, #290 the patch archive.
 - **#264:** waits on PR #336.
 - **#35 U02, then #36 U03:** need a human listener to run the protocol in
   `corpus/u02-candidates/LISTENING-KIT.md` and commit the records.

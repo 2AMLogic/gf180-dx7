@@ -23,8 +23,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "70e93564d0764ef0a87cb81eef0920beaaace971b28365ee0acd06f66cbe72d7",
-        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.109s\n\nOK\n"
+        "sha256": "3a3e8e8e80e042d805d4b009cb10cbcb2cfeec5b04382e4dd59631be3ad72684",
+        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.717s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 1
@@ -104,7 +104,7 @@
     "src/gf180_dx7/model/poly.py": "a5b80e887db9c8ef298ef774773a6618041ac4e50fcb6f19031ef14305441a12",
     "src/gf180_dx7/model/tables.py": "75e7de5d90a04af32c84a8c64c0285567db39f0415bf7b7627348e2019d6d5c7",
     "src/gf180_dx7/sysex.py": "4c373c7fb9ef5099fa20a7c1daf01685a85868c155c857a1271a0a8b1245ec4e",
-    "tests/test_capabilities.py": "addbaab31efc3ba8b5a27e19adec64be806b05e971f82cdf3e3dd664e875d9fd",
+    "tests/test_capabilities.py": "4f5df4c8a5d06961a36c79ca93c1d1a19cf812f3444f53264e35a9dbe1687a2f",
     "tools/compile_capabilities.py": "b88853bd23ddf0ca08f6f598402313e5d7129951d3f09e745354dc99c0d246e4",
     "tools/n06_compare.py": "1312c33ebfd13b7aeb0a600ca33250a0ab947a37772be64a8e73d8ab528a88cc",
     "tools/n08_build_release.py": "2247087bc9c204d62dbafc82c53cbd718fccbc5674d96f6db326c59d728eb0c8",
@@ -116,7 +116,7 @@
   },
   "exit_code": 2,
   "node_id": "fixed-model",
-  "recorded_at": "2026-12-27T20:18:11Z",
+  "recorded_at": "2026-12-27T23:26:29Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "NOT_RUN",
   "schema": "gf180-dx7.capability-evidence/1"

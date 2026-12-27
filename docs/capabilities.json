@@ -380,14 +380,14 @@
         "Budgets are never inferred from RTL or reference self-agreement"
       ],
       "id": "fixed-model",
-      "local_state": "STALE",
+      "local_state": "NOT_RUN",
       "prereqs": [
         "comparator",
         "numeric-profile",
         "traces"
       ],
       "reasons": [
-        "covered bytes changed: tests/test_capabilities.py",
+        "recorded check did not run (exit_code=2)",
         "prerequisite not demonstrated: comparator=BLOCKED, numeric-profile=BLOCKED, traces=BLOCKED"
       ],
       "required_negative_controls": [

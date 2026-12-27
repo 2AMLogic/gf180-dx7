@@ -1304,8 +1304,8 @@
   },
   {
    "path": "tools/check_all.sh",
-   "sha256": "1d40726c7792a08bf170f5a937c55785e9dad0163fd5e55c6195d8170f868512",
-   "reason": "locally authored CI entry point; re-pinned after R02 added the guarded render_selfcheck run (issue #7); re-pinned at merge; re-pinned after H03 added the core-contract budget gate (issue #25); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
+   "sha256": "394faa08201ab393fb655f31bc421b686721d8c81dfe55fdbba94f14386b4ab9",
+   "reason": "locally authored CI entry point; re-pinned after R02 added the guarded render_selfcheck run (issue #7); re-pinned at merge; re-pinned after H03 added the core-contract budget gate (issue #25); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; re-pinned after the duplicate explicit N01 launch was removed in favour of the discovery loop and the DEXED_ROOT default was resolved ahead of discovery (issue #401), catalog-only provenance"
   },
   {
    "path": "src/gf180_dx7/sysex.py",

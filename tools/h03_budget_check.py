@@ -461,16 +461,19 @@ def check_workloads_and_pricing(spec, fails):
         ):
             fails.append("supplied_host_pricing.single_frame_cost_maximizing mismatch")
         cr = host.get("translated_note_off_carry_scenario", {})
-        for key, frame, drain, pops in (
-            ("12m288", 16384, 85, 91),
-            ("24m576", 32768, 169, 183),
+        for key, frame, drain in (
+            ("12m288", 16384, 85),
+            ("24m576", 32768, 169),
         ):
+            event = spec["event_interface"]
+            pops = min(event["queue_depth_evq"], frame // event["min_transaction_period_clks"] - 1)
             demand = fixed_with_commit + drain + pops * u_off
             verdict = "FAIL" if demand > frame else "PASS"
             check_fields(
                 cr,
                 {
                     f"pops_note_off_{key}": pops,
+                    f"evq_close_{key}": pops,
                     f"clocks_{key}": demand,
                     f"margin_{key}": frame - demand,
                 },
@@ -621,7 +624,7 @@ def check_probe_and_disposition(spec, pdata, fails):
         for fr in run["frames"]:
             drains = fr["drains_sec0"] + fr["drains_sec1"]
             if (
-                fr["skid_open"] + (fr["completions"] - fr["skid_rej"]) - drains
+                fr["skid_open"] + (fr["skid_pushes"] - fr["skid_rej"]) - drains
                 != fr["skid_close"]
             ):
                 fails.append(
@@ -637,11 +640,11 @@ def check_probe_and_disposition(spec, pdata, fails):
                     f"probe {run['id']} frame {fr['frame']}: EVQ conservation failed"
                 )
             # DEC-014 commit boundary (DR-0016): the commit set is the
-            # opening occupancy plus the F_COMMIT-cycle admission, it is
+            # opening occupancy plus late admissions of closing-frame wire receipts, it is
             # spent exactly, nothing admitted later in the frame is applied
             # in it, and the read pointer never moves without a pop
             if fr.get("budget", -1) >= 0:
-                if fr["budget"] != fr["evq_open"] + fr.get("admits_off0", 0):
+                if fr["budget"] != fr["evq_open"] + fr["carry_admits"]:
                     fails.append(
                         f"probe {run['id']} frame {fr['frame']}: commit set is not the opening occupancy"
                     )
@@ -653,8 +656,8 @@ def check_probe_and_disposition(spec, pdata, fails):
             fails.append(f"probe {run['id']}: commit_boundary verdict is not PASS")
         edge = run.get("edge")
         if edge is not None and not (
-            edge["pop_frame"] == edge["push_frame"] + 1
-            and edge["pop_off"] == 1
+            edge["pop_frame"] == edge["wire_frame"] + 1
+            and edge["pop_off"] == (2 if edge["case"] == "on" else 1)
             and edge["pops"] == 1
             and edge["diff_frame"] == edge["pop_frame"]
             and edge["diff_sample"] == 0

@@ -2,7 +2,7 @@
 """`klt functional-verification` evidence for the dx7_core bit-exact suite
 (issue #150): regenerate, check, and negative-control the committed report.
 
-Claim covered: (1) RTL == frozen integer model on the DR-0012 trio under
+Claim covered: (1) RTL == frozen integer model on the DR-0016 trio under
 Icarus, over the declared frame prefix, via the H07 harness comparator.  It
 says nothing about model-vs-reference agreement, synthesis, STA, or sound.
 
@@ -67,7 +67,7 @@ from sha256_helpers import sha256_file  # noqa: E402
 EVID = REPO / "evidence" / "t1-functional"
 REQUEST = EVID / "request.json"
 REPORT = EVID / "report.json"
-DR12 = REPO / "docs" / "decision-records" / "0012-exp-term-width-core-refreeze.md"
+CORE_DECISION = REPO / "docs" / "decision-records" / "0012-exp-term-width-core-refreeze.md"
 RTL_PIN = ["rtl/dx7_core.v", "rtl/env_unit.v", "rtl/alg_router.v"]
 RTL_ALL = RTL_PIN + ["rtl/tb_dx7_core.v"]
 # Icarus plays ~2.4 s of wall clock per simulated 64-sample frame, and the
@@ -146,10 +146,13 @@ def rtl_hashes(root: Path = REPO) -> dict:
     return {rel: sha256_file(root / rel) for rel in RTL_ALL}
 
 
-def dr12_pin(text: str) -> dict:
-    """The DR-0012 pin table: rtl path -> sha256."""
-    return dict(re.findall(r"\|\s*`(rtl/[a-z0-9_]+\.v)`\s*\|\s*`([0-9a-f]{64})`",
-                           text))
+def core_pin(text: str) -> dict:
+    """The DR-0016 pin table: rtl path -> sha256."""
+    # DR-0012 retains the historical freeze. Only its current-pin table
+    # supplies the baseline for subsequent requalification runs.
+    text = text.split("## Current functional-verification pin")[-1]
+    return {path: digest for path, digest in re.findall(r"\|\s*`(rtl/[a-z0-9_]+\.v)`\s*\|\s*`([0-9a-f]{64})`",
+                           text) if path in RTL_PIN}
 
 
 def normalize(report: dict) -> dict:
@@ -461,7 +464,7 @@ def klt_version(klt: Path) -> str:
 def provenance(klt: Path, request: Path, defines: list,
                workdir: Path) -> dict:
     import h07_compare as H
-    pin = dr12_pin(DR12.read_text(encoding="utf-8"))
+    pin = core_pin(CORE_DECISION.read_text(encoding="utf-8"))
     hashes = rtl_hashes()
     _, rest = split_dev_cases(H.load_dev_cases())
     cases = {}
@@ -469,11 +472,11 @@ def provenance(klt: Path, request: Path, defines: list,
         c = json.loads(f.read_text(encoding="utf-8"))
         cases[c.pop("case")] = c
     return {
-        "claim": "RTL == frozen integer model (claim 1) on the DR-0012 trio "
+        "claim": "RTL == frozen integer model (claim 1) on the DR-0016 trio "
                  "under Icarus; not model-vs-reference, synthesis, STA, "
                  "or sound",
         "rtl_sha256": hashes,
-        "dr0012_pin_matches": all(hashes.get(k) == v for k, v in pin.items())
+        "dr0016_pin_matches": all(hashes.get(k) == v for k, v in pin.items())
         and set(RTL_PIN) <= set(pin),
         "request_sha256": sha256_file(request),
         "klt_version": klt_version(klt),

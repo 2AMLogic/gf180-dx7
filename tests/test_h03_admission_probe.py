@@ -19,6 +19,8 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from unittest import mock
@@ -108,12 +110,29 @@ class TestH03AdmissionProbeBuild(unittest.TestCase):
         ):
             report = probe.build_and_run(jobs=3)
 
-        argv = run.call_args.args[0]
-        self.assertEqual(run.call_args.kwargs["cwd"], REPO)
-        self.assertFalse(any(arg.startswith("CXX=") for arg in argv), argv)
-        self.assertFalse(any(os.path.isabs(arg) for arg in argv), argv)
-        self.assertEqual(argv[argv.index("-j") + 1], "3")
-        self.assertEqual(shlex.split(report["simulator"]["build_command"]), argv)
+        builds = [call for call in run.call_args_list if "--binary" in call.args[0]]
+        self.assertEqual(len(builds), 2)
+        for call, key in zip(builds, ("build_command", "control_build_command"), strict=True):
+            argv = call.args[0]
+            self.assertEqual(call.kwargs["cwd"], REPO)
+            self.assertFalse(any(arg.startswith("CXX=") for arg in argv), argv)
+            self.assertFalse(any(os.path.isabs(arg) for arg in argv), argv)
+            self.assertEqual(argv[argv.index("-j") + 1], "3")
+            self.assertEqual(shlex.split(report["simulator"][key]), argv)
+            self.assertEqual(f"-D{probe.CONTROL_DEFINE}" in argv, key == "control_build_command")
+
+    def test_surviving_control_fails_write_and_check(self):
+        fresh = json.loads(PROBE.RESULTS_PATH.read_text())
+        fresh["verdicts"]["commit_boundary_negative_control_detected"] = "FAIL"
+        fresh["negative_controls"][0]["status"] = "FAIL"
+        with tempfile.TemporaryDirectory() as tmp, (
+            patch.object(PROBE, "RESULTS_PATH", Path(tmp) / "result.json")
+        ), patch.object(PROBE.shutil, "which", return_value="/bin/verilator"), (
+            patch.object(PROBE, "build_and_run", return_value=fresh)
+        ):
+            self.assertEqual(PROBE.main(["--write"]), 1)
+            self.assertEqual(json.loads(PROBE.RESULTS_PATH.read_text()), fresh)
+            self.assertEqual(PROBE.main(["--check"]), 1)
 
     def test_failed_bench_build_raises_build_failure_before_any_case_runs(self):
         def fake_run(cmd, **kw):

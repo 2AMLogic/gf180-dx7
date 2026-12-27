@@ -313,22 +313,22 @@ class TestBudgetArithmetic(unittest.TestCase):
             12312 + 169 + 167 * 48,
         )
         self.assertEqual(host["single_frame_cost_maximizing"]["margin_24m576"], 12271)
-        # Two-frame carry-over + mid-pop replenishment of host note-offs:
+        # Consecutive translated frames apply the prior host frame’s write cap:
         self.assertEqual(
             host["translated_note_off_carry_scenario"]["clocks_12m288"],
-            12312 + 85 + 91 * 48,
+            12312 + 85 + 83 * 48,
         )
         self.assertEqual(
-            host["translated_note_off_carry_scenario"]["margin_12m288"], -381
+            host["translated_note_off_carry_scenario"]["margin_12m288"], 3
         )
         self.assertEqual(
             host["translated_note_off_carry_scenario"]["clocks_24m576"],
-            12312 + 169 + 183 * 48,
+            12312 + 169 + 167 * 48,
         )
         self.assertEqual(
-            host["translated_note_off_carry_scenario"]["margin_24m576"], 11503
+            host["translated_note_off_carry_scenario"]["margin_24m576"], 12271
         )
-        self.assertEqual(host["translated_note_off_verdict_12m288"], "FAIL")
+        self.assertEqual(host["translated_note_off_verdict_12m288"], "PASS")
         self.assertEqual(host["translated_note_off_verdict_24m576"], "PASS")
         self.assertEqual(host["verdict_12m288"], "NO_VERDICT")
         self.assertEqual(host["verdict_24m576"], "NO_VERDICT")
@@ -380,12 +380,12 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
                 self.assertEqual(fr["pops_early"], 0, (required_id, fr["frame"]))
                 self.assertEqual(fr["rp_lost"], 0, (required_id, fr["frame"]))
                 if fr["budget"] >= 0:
-                    self.assertEqual(fr["budget"], fr["evq_open"] + fr["admits_off0"])
+                    self.assertEqual(fr["budget"], fr["evq_open"] + fr["carry_admits"])
                     self.assertEqual(fr["pops_noteon"] + fr["pops_other"], fr["budget"])
                 # Skid conservation
                 drains = fr["drains_sec0"] + fr["drains_sec1"]
                 self.assertEqual(
-                    fr["skid_open"] + (fr["completions"] - fr["skid_rej"]) - drains,
+                    fr["skid_open"] + (fr["skid_pushes"] - fr["skid_rej"]) - drains,
                     fr["skid_close"],
                 )
                 # SEC=0 split
@@ -408,7 +408,9 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
 
         pmax = {f["frame"]: f for f in runs["phase_max_170"]["frames"]}
         self.assertEqual((pmax[3]["first_push"], pmax[3]["last_push"]), (0, 32592))
-        self.assertEqual(pmax[3]["completions"], 169)
+        self.assertEqual(pmax[3]["skid_pushes"], 169)
+        self.assertEqual(pmax[3]["completions"], 168)
+        self.assertEqual(pmax[3]["evq_rej"], 0)
         self.assertEqual(pmax[4]["first_push"], 18)
         # the frame-4 arrival at offset 18 is not applied in frame 4
         self.assertEqual((pmax[4]["pops_noteon"], pmax[4]["evq_close"]), (168, 1))
@@ -442,21 +444,22 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
         self.assertEqual(crep[5]["pops_noteon"], 168)
         self.assertEqual(runs["carry_replenish_337"]["final_sticky_overflow"], 1)
 
-        # tick-edge placements: completion -> admission the next clock ->
-        # pop at offset 1 of the following frame -> first differing compute
-        # sample 0 of that frame, against the control core
+        # The actual final synchronized SPI edge owns the frame. Track both
+        # pipeline stages and compare the first affected sample.
         expected = {
-            "tick_edge_before": (3, 32766, 3, 32767, 4),
-            "tick_edge_on": (3, 32767, 4, 0, 4),
-            "tick_edge_after": (4, 0, 4, 1, 5),
-            "tick_edge_drain": (4, 493, 4, 494, 5),
+            # wire, skid push, EVQ admission, pop (frame, offset)
+            "tick_edge_before": (3, 32766, 3, 32767, 4, 0, 4, 1),
+            "tick_edge_on": (3, 32767, 4, 0, 4, 1, 4, 2),
+            "tick_edge_after": (4, 0, 4, 1, 4, 2, 5, 1),
+            "tick_edge_drain": (4, 492, 4, 493, 4, 494, 5, 1),
         }
-        for rid, (pf, po, af, ao, popf) in expected.items():
+        for rid, placement in expected.items():
             e = runs[rid]["edge"]
-            self.assertEqual((e["push_frame"], e["push_off"], e["admit_frame"],
-                              e["admit_off"], e["pop_frame"], e["pop_off"], e["pops"],
-                              e["diff_frame"], e["diff_sample"]),
-                             (pf, po, af, ao, popf, 1, 1, popf, 0), rid)
+            fields = ("wire_frame", "wire_off", "push_frame", "push_off",
+                      "admit_frame", "admit_off", "pop_frame", "pop_off")
+            self.assertEqual(tuple(e[k] for k in fields), placement, rid)
+            self.assertEqual((e["pops"], e["diff_frame"], e["diff_sample"]),
+                             (1, e["wire_frame"] + 1, 0), rid)
             self.assertNotEqual(e["ctl_sample0"], 0, rid)
         self.assertEqual(runs["tick_edge_drain"]["frames"][1]["pops_noteon"], 168)
 
@@ -705,7 +708,7 @@ class TestToolAndControls(unittest.TestCase):
         for section, key, value in (
             ("planning_verdicts", "24m576_all_admissible_raw_wire", "PASS"),
             ("planning_verdicts", "24m576_supplied_host", "PASS"),
-            ("planning_verdicts", "12m288_translated_note_off_scenario", "PASS"),
+            ("planning_verdicts", "12m288_translated_note_off_scenario", "FAIL"),
             ("planning_verdicts", "12m288_historical_16_16_16", "PASS"),
             ("rtl_measured", "12m288_all_admissible_deadline", "PASS"),
             ("rtl_measured", "24m576_overrun_exercised", 1),

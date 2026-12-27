@@ -256,3 +256,16 @@ ORFS_WORK=/tmp/w ./asic/orfs/run-orfs.sh dx7core FLOW_VARIANT=natdie synth
 python3 tools/exp_netlist_census.py /tmp/w/results/gf180/dx7core/natdie/1_2_yosys.v \
     --stat /tmp/w/reports/gf180/dx7core/natdie/synth_stat.txt
 ```
+
+
+## Current functional-verification pin
+
+DR-0016 supersedes the historical integrated-core pin above. The functional
+lane checks the following source set. Its coverage and comparison windows
+are recorded in `evidence/t1-functional/report.json`.
+
+| Source | SHA-256 |
+|---|---|
+| `rtl/dx7_core.v` | `72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca` |
+| `rtl/alg_router.v` | `dda373aa918c0d6b5248b27902b8a127143daea28e69b7b63739779a7b2c467d` |
+| `rtl/env_unit.v` | `d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28` |

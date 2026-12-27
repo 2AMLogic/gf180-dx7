@@ -4,7 +4,7 @@ Covers tools/functional_verification.py without cocotb, klt or a simulator:
 identical report -> PASS, flipped verdict -> FAIL, changed RTL hash -> STALE,
 missing tool -> NOT_RUN (never PASS), and the negative-control verdict.  Also
 pins the committed evidence to the tree: the report must name the current RTL
-hashes and the DR-0012 pin.  It proves nothing about the RTL itself; the
+hashes and the DR-0016 pin.  It proves nothing about the RTL itself; the
 re-run (`make functional-verification`) does that.
 
 Stdlib only.
@@ -106,7 +106,7 @@ class CheckerTests(unittest.TestCase):
     def test_dr0012_pin_parser(self):
         text = ("| `rtl/dx7_core.v` | `" + "f" * 64 + "` |\n"
                 "| `rtl/env_unit.v` | `" + "1" * 64 + "` (unchanged) |\n")
-        self.assertEqual(FV.dr12_pin(text),
+        self.assertEqual(FV.core_pin(text),
                          {"rtl/dx7_core.v": "f" * 64,
                           "rtl/env_unit.v": "1" * 64})
 
@@ -120,7 +120,7 @@ class CommittedEvidenceTests(unittest.TestCase):
         prov = rep["provenance"]
         self.assertEqual(prov["rtl_sha256"], FV.rtl_hashes(),
                          "STALE: RTL changed since the report was generated")
-        self.assertTrue(prov["dr0012_pin_matches"])
+        self.assertTrue(prov["dr0016_pin_matches"])
         self.assertEqual(rep["status"], "pass")
         self.assertEqual(rep["failed_count"], 0)
         self.assertEqual(rep["skipped_count"], 0)

@@ -380,14 +380,14 @@
         "Budgets are never inferred from RTL or reference self-agreement"
       ],
       "id": "fixed-model",
-      "local_state": "NOT_RUN",
+      "local_state": "STALE",
       "prereqs": [
         "comparator",
         "numeric-profile",
         "traces"
       ],
       "reasons": [
-        "recorded check did not run (exit_code=2)",
+        "covered bytes changed: tests/test_capabilities.py",
         "prerequisite not demonstrated: comparator=BLOCKED, numeric-profile=BLOCKED, traces=BLOCKED"
       ],
       "required_negative_controls": [
@@ -524,12 +524,12 @@
         "A mismatch or a surviving mutant is a bounded finding against the integrated core; stimulus, the graded set and thresholds are never retuned here"
       ],
       "id": "rtl-exact",
-      "local_state": "NOT_RUN",
+      "local_state": "STALE",
       "prereqs": [
         "rtl-core"
       ],
       "reasons": [
-        "recorded check reported a guarded skip and did not do all of its work (exit_code=0)",
+        "covered bytes changed: docs/decision-records/0012-exp-term-width-core-refreeze.md, evidence/t1-functional/report.json, rtl/dx7_core.v, tools/functional_verification.py, tools/fv_cocotb_dx7_core.py, tools/h07_compare.py",
         "prerequisite not demonstrated: rtl-core=BLOCKED"
       ],
       "required_negative_controls": [

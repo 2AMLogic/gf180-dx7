@@ -1,7 +1,7 @@
 # Functional-verification evidence (T1 item 5, functional half) — issue #150
 
 A committed `klt functional-verification` report for the bit-exact
-RTL-vs-frozen-model suite on the DR-0012 core pin. It is machine-readable
+RTL-vs-frozen-model suite on the DR-0016 core pin. It is machine-readable
 evidence for **claim (1) only**: `rtl/dx7_core.v` + `rtl/env_unit.v` +
 `rtl/alg_router.v` reproduce the frozen integer model sample for sample under
 Icarus, over the declared window per case. It is **not** model-vs-reference
@@ -103,7 +103,7 @@ pinned version and the recorded version. When it fails:
 - `report.json` — the klt envelope with per-test verdicts (`tests[]`, one
   cocotb test per case) plus `provenance`: sha256 of `rtl/dx7_core.v`,
   `env_unit.v`, `alg_router.v` and `tb_dx7_core.v`, whether they equal the
-  DR-0012 table, klt version, request hash, and per case the compared sample
+  current-pin table in DR-0012, klt version, request hash, and per case the compared sample
   count, audible-sample count and sha256 of the captured PCM.
 - `control-H07_MUTATE_GLITCH.json`, `control-H07_MUTATE_SUM_ORDER.json` —
   the same request against the mutant builds, restricted to `stress-sum16`;

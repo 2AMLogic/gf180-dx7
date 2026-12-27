@@ -6,7 +6,7 @@
 > `docs/decision-records/0011-*`), and again to the widened-`exp_t*`
 > revision `f33cecbd…` (issue #98, see `docs/decision-records/0012-*`),
 > and on 2026-12-27 to the DEC-014 commit-set / clear-on-read revision
-> `80cb5c3e…` (issue #350, see `docs/decision-records/0016-*`). The H08
+> `72a46628…` (issue #350, see `docs/decision-records/0016-*`). The H08
 > evidence below remains the historical record of the chassis on the
 > pre-refreeze core except where marked "refreshed on #350"; the chassis
 > files themselves are re-verified against a refrozen core by the H07
@@ -196,7 +196,7 @@ remains the H08 pin-capture measurements recorded here). No synthesis,
 timing, DAC/hardware playback, or audio-quality claim is made.
 
 **Known-stale comments in the pinned core (issue #118).** `rtl/dx7_core.v`
-is hash-pinned (sha256 `80cb5c3e…`, DR-0016; `f33cecbd…` at DR-0012) and its
+is hash-pinned (sha256 `72a46628…`, DR-0016; `f33cecbd…` at DR-0012) and its
 I2S comments were deliberately left untouched through the #350 interface
 change, so they still describe the superseded geometry.
 They are known to be wrong; this section and §5 of
@@ -298,7 +298,7 @@ a clean DUT must produce byte-identical streams.
 | `trunc47` | 47-bit (undersized) frame: only 47 SCK rising edges, CS releases. The 48th edge is never seen, so the DUT's `bit_cnt` is reset by the next `cs_fall` and `frame_reg_v` never pulses for it. | stream == control == flat; `frame_latches` count unchanged | a DUT that "helpfully" latches a partial frame changes the stream and the latch count |
 | `f0` | Full 48-bit frame with F=0 in a write slot. `wr_wr = frame_reg_v & wr_f` → no-op. | stream == control; FRESH stays 1 | a DUT that commits on any frame drops FRESH and changes state |
 | `freshctl` | FRESH lifecycle: only-no-op frames vs one accepted write. | FRESH stays 1 after F=0-only, drops to 0 after the first accepted write, with OVERRUN/OVERFLOW both 0 | a DUT that clears FRESH for non-accepted frames, or never clears it, fails |
-| `ovf` (refreshed on #350) | `G 1` then `Y 0 168 30 00000001` fills the depth-168 event queue and `Y 0 1 00 00006464` (an identifiable note-on) is **rejected at `evq_full`**; `Q Q` read the flag; `G 1` applies the queued entries, `E 0 00 00006464` retries the rejected write at compliant speed, `G 1` applies it; `Q Q`; a second forced drop (`Y 0 169 …`) and `Q Q`; `K` arms a drop coincident with the next read's consume cycle, `Q Q Q`; `Z 60` pad-reset; `Q Q` | qread map (13 reads + end read): [0] canary 0, [1] post-reset fresh=1, [2] **OVERFLOW=1**, [3] **OVERFLOW=0** (clear-on-read), [4]/[5] 0 after the retry, [6] **1** (second drop), [7] 0, [8] 0 (the read whose consume the coincident drop lands on), [9] **1** (visible next), [10] 0, [11] post-pad-reset **canary 0x00000000** (F-STA-1), [12] **FRESH=1, OVERFLOW=0**; trace: `ovfrej 00 00006464` once, `evpop 00 00006464` once (frame 3), one `kinject`, 3 consume / 2 set / 1 coincident `snap` lines; OVERRUN (forensic) never sets | a DUT that keeps OVERFLOW through the consuming read (the `-DH08_MUTATE_OVF_RESET_ONLY` control: qread [3] = 1), that applies the retry twice or never, that loses a coincident drop, that does not re-arm FRESH at pad reset, or that sets OVERRUN, fails |
+| `ovf` (refreshed on #350) | `G 1` then `Y 0 168 30 00000001` fills the depth-168 event queue and `Y 0 1 00 00006464` (an identifiable note-on) is **rejected at `evq_full`**; interrupted 47- and 32-bit F=1 writes preserve the flag until `Q Q` read it; `G 1` applies the queued entries, `E 0 00 00006464` retries the rejected write at compliant speed, `G 1` applies it; `Q Q`; a second forced drop (`Y 0 169 …`) and `Q Q`; `K` arms a drop coincident with the next read's consume cycle, `Q Q Q`; `Z 60` pad-reset; `Q Q` | qread map (13 reads + end read): [0] canary 0, [1] post-reset fresh=1, [2] **OVERFLOW=1**, [3] **OVERFLOW=0** (clear-on-read), [4]/[5] 0 after the retry, [6] **1** (second drop), [7] 0, [8] 0 (the read whose consume the coincident drop lands on), [9] **1** (visible next), [10] 0, [11] post-pad-reset **canary 0x00000000** (F-STA-1), [12] **FRESH=1, OVERFLOW=0**; trace: `ovfrej 00 00006464` once, `evpop 00 00006464` once (frame 3), one `kinject`, 3 consume / 2 set / 1 coincident `snap` lines; OVERRUN (forensic) never sets | a DUT that keeps OVERFLOW through the consuming read (the `-DH08_MUTATE_OVF_RESET_ONLY` control: qread [3] = 1), that applies the retry twice or never, that loses a coincident drop, that does not re-arm FRESH at pad reset, or that sets OVERRUN, fails |
 | `ovf-combined` (refreshed on #350) | `U 0 00 00006465`: one CS window with a rejected 48-bit write frame followed by 32 idle clocks (a status read at its end), into a full queue | `uread` returns the stale pre-drop word (`OVERFLOW=0`); the next `Q` reads **1** (the drop survived that consume), the one after **0**; one `snap` with `st_read 1, ovf_before 1, ovf_nxt 1` | a DUT that lets a write+status window erase its own drop (the next `Q` reads 0) fails |
 | `ovf` control (refreshed on #350) | the `ovf` vector on a `-DH08_MUTATE_OVF_RESET_ONLY` build | qread [3] = **1** (reset-only OVERFLOW) — the clear-on-read assertion FAILS on the control as required; trace retained under `inj-ovf/control-reset-only/` | a control that passes the clear-on-read assertion is a defect |
 | `partial` | Drop the first half of the patch block, keep the commit. | stream == flat (for that vector), and ≠ full-dir-base stream | a DUT that "helpfully" back-fills missing patch words would match the full stream and fail the ≠ check |
@@ -308,10 +308,8 @@ a clean DUT must produce byte-identical streams.
 `results/h08/summary.json` carries, for every run, the full qread
 sequence (the as-built stale-first behavior — F-STA-1 — is visible in
 the data, not just claimed), the decoded bit fields, the per-run
-`core_sha256` / `refreshed_on_current_core` marks (on #350 only `dir-base`
-and the short injections were re-run on the new core; the other cases are
-carried over from the `f33cecbd` evidence and read `NOT_RUN`), and — for
-`inj-ovf` — the status snapshot / rejection / pop trace. The FRESH boot
+`core_sha256` / `refreshed_on_current_core` marks, and for
+`inj-ovf` the status snapshot / rejection / pop trace. The FRESH boot
 protocol is: after pad reset FRESH=1; the first *accepted* write (F=1,
 any SEC) drops it to 0; it is restored to 1 by the next pad reset. A
 write with F=0 never changes it (that is the `f0`/`freshctl` proof).
@@ -363,8 +361,8 @@ note on the `synth-top-chassis` component):
   `0xD711_0001`-shaped word* is not the as-built behavior; the canary
   `0x00000000` comes first) and F-OVF-1 (OVERFLOW did not clear on
   read; pad reset only — corrected by #350 / DR-0016, which changed the
-  pinned core). A status read is a transaction with ≥ 32 SCK rising
-  edges after its last 48-bit frame; because the word a read returns
+  pinned core). CS release acknowledges a status read after exactly 32 SCK rising
+  edges with F=0 since the last complete word or CS assertion; because the word a read returns
   was captured at the previous transaction end, a drop during the
   consuming transaction is kept set for the next response.
 - **FRESH/FRAME brown-out protocol (sibling ARCHITECTURE §7):** boot on

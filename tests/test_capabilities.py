@@ -1616,11 +1616,11 @@ class RtlExactCheckTests(unittest.TestCase):
         self.assertEqual(provenance["not_graded"]["status"], "NOT_RUN")
         self.assertEqual(self.committed["skipped_count"], 0)
         self.assertTrue(all(t["status"] == "passed" for t in self.committed["tests"]))
-        # the tree still is the DR-0012 pin the baseline names
+        # the tree still is the DR-0016 pin the baseline names
         self.assertEqual(provenance["rtl_sha256"], self.hashes)
-        self.assertTrue(provenance["dr0012_pin_matches"])
+        self.assertTrue(provenance["dr0016_pin_matches"])
         self.assertEqual(
-            self.fv.dr12_pin(self.fv.DR12.read_text(encoding="utf-8")),
+            self.fv.core_pin(self.fv.CORE_DECISION.read_text(encoding="utf-8")),
             {k: self.hashes[k] for k in self.fv.RTL_PIN},
         )
 

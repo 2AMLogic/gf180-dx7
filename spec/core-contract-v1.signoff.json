@@ -1,6 +1,6 @@
 {
   "status": "proposed",
-  "contract_sha256": "95249fa5166fc931aba661da87cedd2da4699b1fdd732cb51c7ac5b8c9462fa6",
+  "contract_sha256": "1706f5ef589f88567b2578d29d282928824e1aa1fb9e8107ce25aec010730d53",
   "rows": [
     {
       "id": "op_evals",
@@ -118,7 +118,7 @@
       "unit_basis": "16-clk steal scan + 6 ops x ~14 clk derivation + 6 x 8 clk basepitch + 12 clk init, rounded up to 224; host-side float math is off-frame per NUM-008 (DEC-010 boundary)",
       "count_12m288": 85,
       "count_24m576": 168,
-      "count_basis": "98 occupied strikes in the 12.288 MHz paper window. At 24.576 MHz frame 4 of carry_cc123_337 completes 194 strikes plus the CC123 priced below. Both are witnesses. The tight mixed-event maximum is unresolved.",
+      "count_basis": "At 12.288 MHz a clean prior frame admits at most 85 events. At 24.576 MHz carry_replenish_337 frame 4 applies 168 occupied strikes.",
       "clocks_12m288": 19040,
       "clocks_24m576": 37632,
       "dec_ids": [

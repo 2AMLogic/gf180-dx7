@@ -65,10 +65,22 @@ module tb_event_admission;
         .state_obs()
     );
 
+`ifdef H03_MUTATE_DRAIN_UNTIL_EMPTY
+    // The pre-snapshot controller stops as soon as the live queue is empty.
+    // Use its live occupancy for the empty-queue wait as well as the pop
+    // decision; a wrapped snapshot counter would stall a different mutant.
+    always @(negedge clk) begin
+        if (dut.fc_state == dut.F_EVPOP && dut.evq_empty)
+            dut.evq_pop_budget = 9'd0;
+        if (dut_ctl.fc_state == dut_ctl.F_EVPOP && dut_ctl.evq_empty)
+            dut_ctl.evq_pop_budget = 9'd0;
+    end
+`endif
+
     // Called on negedge clk. Each bit occupies 4 core clocks (192 clocks for
     // 48 bits) followed by a 2-clock CS_N high gap = 194 core clocks total.
     // The 48th SCK rise is seen two clocks late by the two-flop sync, so a
-    // call started at frame_off X completes (skid_push) at frame_off X + 193.
+    // wire completion is at X + 192 and skid push follows at X + 193.
     task automatic write_spi(input logic page, input logic [7:0] addr,
                              input logic [31:0] data);
         logic [47:0] word_out;
@@ -114,7 +126,8 @@ module tb_event_admission;
 
     int f_skid_open     [0:15];
     int f_evq_open      [0:15];
-    int f_completions   [0:15]; // wr_wr (skid_push)
+    int f_completions   [0:15]; // synchronized final write edge
+    int f_skid_pushes   [0:15]; // wr_wr (skid_push)
     int f_skid_rejects  [0:15]; // skid_push && skid_full
     int f_drains_sec0   [0:15]; // skid_pop && !dr_sec
     int f_drains_sec1   [0:15]; // skid_pop && dr_sec
@@ -140,7 +153,7 @@ module tb_event_admission;
     int f_budget        [0:15]; // commit set (evq_pop_budget) seen at frame_off 1
     int f_pops_early    [0:15]; // pops of events admitted in the same frame
     int f_rp_lost       [0:15]; // evq_rp advanced without a pop (must stay 0)
-    int f_admits_off0   [0:15]; // admissions during F_COMMIT (offset 0)
+    int f_carry_admits   [0:15]; // admissions from prior wire frame (offsets 0 and 1)
 
     // event lifecycle trace, in arrival order (FIFO): every SEC=0 drain is
     // admitted or rejected exactly once, and the pop sequence must be a
@@ -158,6 +171,10 @@ module tb_event_admission;
     logic [36:0] ev_rejected [0:63];
     bit trace_events = 0;
     // lifecycle of the targeted boundary event (SEC=0, EA_CC, 120)
+    int cc_wire_frame = -1, cc_wire_off = -1;
+    // The synchronized edge consuming bit 48, before frame_reg_v.
+    wire write_complete = !dut.cs_s2 && dut.sck_rise && dut.bit_cnt == 47
+                       && dut.frame_captured[47];
     int cc_push_frame = -1, cc_push_off = -1;
     int cc_admit_frame = -1, cc_admit_off = -1;
     int cc_pop_frame = -1, cc_pop_off = -1, cc_pops = 0;
@@ -220,13 +237,18 @@ module tb_event_admission;
             if (off == 1)
                 f_budget[fn] = int'(dut.evq_pop_budget);
 
+            if (write_complete) f_completions[fn]++;
+            if (write_complete && dut.frame_captured[40:0] == {1'b0, 8'h02, 32'd120}) begin
+                cc_wire_frame = fn;
+                cc_wire_off = off;
+            end
             if (dut.skid_push) begin
                 if (check_spacing && last_push_cycle >= 0 &&
                     (cycle - last_push_cycle) != 194)
                     $fatal(1, "Expected 194-clk spacing on skid_push, got %0d",
                            cycle - last_push_cycle);
                 last_push_cycle = cycle;
-                f_completions[fn]++;
+                f_skid_pushes[fn]++;
                 if (cc_pushing) begin
                     cc_push_frame = fn;
                     cc_push_off = off;
@@ -265,7 +287,7 @@ module tb_event_admission;
                         ev_rej_n++;
                     end else begin
                         f_evq_admits[fn]++;
-                        if (off == 0) f_admits_off0[fn]++;
+                        if (off <= 1) f_carry_admits[fn]++;
                         if (cc_draining) begin
                             cc_admit_frame = fn;
                             cc_admit_off = off;
@@ -293,7 +315,7 @@ module tb_event_admission;
             if (dut.wc_pop_fire) begin
                 // an admission at offset 0 is the F_COMMIT-cycle drain of a
                 // write received in the closing frame: it is in the set
-                if (ev_admit_frame[ev_pop_n] == fn && ev_admit_off[ev_pop_n] != 0)
+                if (ev_admit_frame[ev_pop_n] == fn && ev_admit_off[ev_pop_n] > 1)
                     f_pops_early[fn]++;
                 if (ev_pop_n >= TRACE_MAX)
                     $fatal(1, "pop trace overflow");
@@ -356,7 +378,7 @@ module tb_event_admission;
         int pops_tot;
         drains_tot = f_drains_sec0[fn] + f_drains_sec1[fn];
         pops_tot   = f_pops_noteon[fn] + f_pops_other[fn];
-        if (f_skid_open[fn] + (f_completions[fn] - f_skid_rejects[fn]) - drains_tot
+        if (f_skid_open[fn] + (f_skid_pushes[fn] - f_skid_rejects[fn]) - drains_tot
             != f_skid_close[fn])
             $fatal(1, "Skid conservation failed in frame %0d", fn);
         if (f_drains_sec0[fn] != f_evq_admits[fn] + f_evq_rejects[fn])
@@ -367,9 +389,9 @@ module tb_event_admission;
         // opening occupancy plus the F_COMMIT-cycle admission, and nothing
         // admitted later in the frame is popped in it; the read pointer
         // never moves without a pop.
-        if (f_budget[fn] >= 0 && f_budget[fn] != f_evq_open[fn] + f_admits_off0[fn])
-            $fatal(1, "DEC-014 commit set mismatch in frame %0d: budget=%0d but opening occupancy %0d plus F_COMMIT-cycle admissions %0d",
-                   fn, f_budget[fn], f_evq_open[fn], f_admits_off0[fn]);
+        if (f_budget[fn] >= 0 && f_budget[fn] != f_evq_open[fn] + f_carry_admits[fn])
+            $fatal(1, "DEC-014 commit set mismatch in frame %0d: budget=%0d but opening occupancy %0d plus closing-frame admissions %0d",
+                   fn, f_budget[fn], f_evq_open[fn], f_carry_admits[fn]);
         if (f_pops_early[fn] != 0)
             $fatal(1, "DEC-014 commit boundary violated: %0d pop(s) in frame %0d applied events admitted in frame %0d (drain-until-empty schedule; commit set %0d, pops %0d)",
                    f_pops_early[fn], fn, fn, f_budget[fn], pops_tot);
@@ -379,8 +401,8 @@ module tb_event_admission;
         if (f_rp_lost[fn] != 0)
             $fatal(1, "evq_rp advanced %0d time(s) without applying a pop in frame %0d",
                    f_rp_lost[fn], fn);
-        $display("FRAME %0d skid_open=%0d completions=%0d skid_rej=%0d drains_sec0=%0d drains_sec1=%0d skid_close=%0d evq_open=%0d evq_admit=%0d evq_rej=%0d sim_pop_rej=%0d pops_noteon=%0d pops_other=%0d pops_cc123=%0d evq_close=%0d occ_attempts=%0d strikes=%0d commits=%0d busy_clks=%0d first_push=%0d last_push=%0d first_drain=%0d last_drain=%0d evpop_last=%0d overflow=%0d overrun=%0d budget=%0d admits_off0=%0d pops_early=%0d rp_lost=%0d",
-                 fn, f_skid_open[fn], f_completions[fn], f_skid_rejects[fn],
+        $display("FRAME %0d skid_open=%0d completions=%0d skid_pushes=%0d skid_rej=%0d drains_sec0=%0d drains_sec1=%0d skid_close=%0d evq_open=%0d evq_admit=%0d evq_rej=%0d sim_pop_rej=%0d pops_noteon=%0d pops_other=%0d pops_cc123=%0d evq_close=%0d occ_attempts=%0d strikes=%0d commits=%0d busy_clks=%0d first_push=%0d last_push=%0d first_drain=%0d last_drain=%0d evpop_last=%0d overflow=%0d overrun=%0d budget=%0d carry_admits=%0d pops_early=%0d rp_lost=%0d",
+                 fn, f_skid_open[fn], f_completions[fn], f_skid_pushes[fn], f_skid_rejects[fn],
                  f_drains_sec0[fn], f_drains_sec1[fn], f_skid_close[fn],
                  f_evq_open[fn], f_evq_admits[fn], f_evq_rejects[fn],
                  f_sim_pop_rej[fn], f_pops_noteon[fn], f_pops_other[fn], f_pops_cc123[fn],
@@ -388,7 +410,7 @@ module tb_event_admission;
                  f_commits[fn], f_busy_clks[fn], f_first_push[fn],
                  f_last_push[fn], f_first_drain[fn], f_last_drain[fn],
                  f_evpop_last[fn], f_overflow_end[fn], f_overrun_end[fn],
-                 f_budget[fn], f_admits_off0[fn], f_pops_early[fn], f_rp_lost[fn]);
+                 f_budget[fn], f_carry_admits[fn], f_pops_early[fn], f_rp_lost[fn]);
     endtask
 
     task automatic wait_frame_off(input int target_frame, input int target_off);
@@ -439,7 +461,7 @@ module tb_event_admission;
     string edge_sel;
     int burst;
     bit reset_patch;
-    int exp_push_frame, exp_push_off, exp_pop_frame;
+    int exp_wire_frame, exp_wire_off, exp_pop_frame;
 
     initial begin
         if (!$value$plusargs("mode=%s", mode))
@@ -483,9 +505,9 @@ module tb_event_admission;
             end else begin
                 int start_off;
                 case (edge_sel)
-                    "before": start_off = 32766 - 193;  // completion 1 clk before the tick
-                    "on":     start_off = 32767 - 193;  // completion on the tick cycle
-                    "after":  start_off = 32768 - 193;  // completion 1 clk after the tick
+                    "before": start_off = 32766 - 192;  // completion 1 clk before the tick
+                    "on":     start_off = 32767 - 192;  // completion on the tick cycle
+                    "after":  start_off = 32768 - 192;  // completion 1 clk after the tick
                     default: $fatal(1, "Use +edge=before, on, after or drain");
                 endcase
                 wait_frame_off(3, start_off);
@@ -500,33 +522,36 @@ module tb_event_admission;
             print_and_check_frame(6);
             if (!diff_seen)
                 $fatal(1, "boundary event never changed the compute stream");
-            $display("EDGE case=%0s push_frame=%0d push_off=%0d admit_frame=%0d admit_off=%0d pop_frame=%0d pop_off=%0d pops=%0d diff_frame=%0d diff_sample=%0d ctl_sample0=%0d",
-                     edge_sel, cc_push_frame, cc_push_off, cc_admit_frame, cc_admit_off,
+            $display("EDGE case=%0s wire_frame=%0d wire_off=%0d push_frame=%0d push_off=%0d admit_frame=%0d admit_off=%0d pop_frame=%0d pop_off=%0d pops=%0d diff_frame=%0d diff_sample=%0d ctl_sample0=%0d",
+                     edge_sel, cc_wire_frame, cc_wire_off, cc_push_frame, cc_push_off, cc_admit_frame, cc_admit_off,
                      cc_pop_frame, cc_pop_off, cc_pops, diff_frame, diff_sample, diff_ctl_sample0);
             // expected placement of the completion relative to the frame-3 tick
             // (tick_edge drain: the frame-4 drain of a 168-entry commit set)
             if (edge_sel == "drain") begin
-                exp_push_frame = 4; exp_push_off = 493; exp_pop_frame = 5;
+                exp_wire_frame = 4; exp_wire_off = 492; exp_pop_frame = 5;
             end else if (edge_sel == "before") begin
-                exp_push_frame = 3; exp_push_off = 32766; exp_pop_frame = 4;
+                exp_wire_frame = 3; exp_wire_off = 32766; exp_pop_frame = 4;
             end else if (edge_sel == "on") begin
-                exp_push_frame = 3; exp_push_off = 32767; exp_pop_frame = 4;
+                exp_wire_frame = 3; exp_wire_off = 32767; exp_pop_frame = 4;
             end else begin
-                exp_push_frame = 4; exp_push_off = 0; exp_pop_frame = 5;
+                exp_wire_frame = 4; exp_wire_off = 0; exp_pop_frame = 5;
             end
-            if (cc_push_frame != exp_push_frame || cc_push_off != exp_push_off)
+            if (cc_wire_frame != exp_wire_frame || cc_wire_off != exp_wire_off)
                 $fatal(1, "tick_edge placement: completion at frame %0d off %0d, expected %0d/%0d",
-                       cc_push_frame, cc_push_off, exp_push_frame, exp_push_off);
+                       cc_wire_frame, cc_wire_off, exp_wire_frame, exp_wire_off);
+            if (cc_push_frame * 32768 + cc_push_off != cc_wire_frame * 32768 + cc_wire_off + 1)
+                $fatal(1, "skid push did not follow wire completion by one clock");
+            check_event_trace(0);
             if (cc_admit_frame < 0)
                 $fatal(1, "tick_edge: the boundary event was rejected instead of admitted");
             if (cc_admit_frame * 32768 + cc_admit_off != cc_push_frame * 32768 + cc_push_off + 1)
-                $fatal(1, "tick_edge: admission not the clock after the synchronized completion (admit %0d/%0d, completion %0d/%0d)",
+                $fatal(1, "tick_edge: admission not the clock after skid push (admit %0d/%0d, completion %0d/%0d)",
                        cc_admit_frame, cc_admit_off, cc_push_frame, cc_push_off);
             // DEC-014: applied in the frame after the one it was received in,
             // during that frame's control phase (first F_EVPOP cycle, before
             // any sample of the frame is computed), exactly once
-            if (cc_pop_frame != exp_pop_frame || cc_pop_frame != cc_push_frame + 1 || cc_pop_off != 1 || cc_pops != 1)
-                $fatal(1, "DEC-014 commit boundary violated for the boundary event: completion %0d/%0d admitted %0d/%0d popped %0d/%0d (%0d pops), expected pop in frame %0d off 1 once",
+            if (cc_pop_frame != exp_pop_frame || cc_pop_frame != cc_wire_frame + 1 || cc_pop_off != ((edge_sel == "on") ? 2 : 1) || cc_pops != 1)
+                $fatal(1, "DEC-014 commit boundary violated for the boundary event: completion %0d/%0d admitted %0d/%0d popped %0d/%0d (%0d pops), expected one pop in frame %0d",
                        cc_push_frame, cc_push_off, cc_admit_frame, cc_admit_off,
                        cc_pop_frame, cc_pop_off, cc_pops, exp_pop_frame);
             if (diff_ctl_sample0 == 0)
@@ -563,7 +588,7 @@ module tb_event_admission;
             print_and_check_frame(3);
             print_and_check_frame(4);
             check_event_trace(0);
-            if (f_completions[3] != burst ||
+            if (f_skid_pushes[3] != burst ||
                 f_drains_sec0[3] != burst ||
                 f_skid_rejects[3] != 0 ||
                 f_evq_rejects[3] != int'(burst == 169) ||
@@ -590,18 +615,18 @@ module tb_event_admission;
             print_and_check_frame(4);
             print_and_check_frame(5);
             check_event_trace(0);
-            if (f_completions[3] != 169 ||
+            if (f_skid_pushes[3] != 169 ||
                 f_first_push[3] != 0 || f_last_push[3] != 32592 ||
-                f_evq_admits[3] != 168 || f_evq_rejects[3] != 1 ||
+                f_pops_noteon[3] != 1 || f_evq_admits[3] != 169 || f_evq_rejects[3] != 0 ||
                 f_skid_rejects[3] != 0 || f_evq_close[3] != 168 ||
-                f_completions[4] != 1 || f_first_push[4] != 18 ||
+                f_skid_pushes[4] != 1 || f_first_push[4] != 18 ||
                 f_evq_admits[4] != 1 ||
                 // the frame-4 arrival is NOT applied in frame 4
                 f_pops_noteon[4] != 168 || f_strikes[4] != 168 ||
                 f_budget[4] != 168 || f_evq_close[4] != 1 ||
                 f_evq_open[5] != 1 || f_pops_noteon[5] != 1 ||
                 f_strikes[5] != 1 || f_evq_close[5] != 0 ||
-                f_overflow_end[4] != 1 ||
+                f_overflow_end[4] != 0 ||
                 f_overrun_end[4] != 0 || f_overrun_end[5] != 0)
                 $fatal(1, "phase_max probe assertion failed");
         end else if (mode == "skid_straddle") begin
@@ -619,9 +644,9 @@ module tb_event_admission;
             print_and_check_frame(3);
             print_and_check_frame(4);
             check_event_trace(0);
-            if (f_completions[2] != 1 || f_first_push[2] != 32767 ||
+            if (f_skid_pushes[2] != 1 || f_first_push[2] != 32767 ||
                 f_skid_close[2] != 1 || f_skid_open[3] != 1 ||
-                f_completions[3] != 168 || f_drains_sec0[3] != 169 ||
+                f_skid_pushes[3] != 168 || f_drains_sec0[3] != 169 ||
                 f_first_drain[3] != 0 || f_last_drain[3] != 32592 ||
                 f_evq_admits[3] != 169 || f_evq_rejects[3] != 0 ||
                 // the completion at frame 2 offset 32767 is still in the
@@ -652,10 +677,10 @@ module tb_event_admission;
             print_and_check_frame(4);
             print_and_check_frame(5);
             check_event_trace(1);
-            if (f_completions[3] != 168 ||
+            if (f_skid_pushes[3] != 168 ||
                 f_first_push[3] != 176 || f_last_push[3] != 32574 ||
                 f_evq_close[3] != 168 || f_overflow_end[3] != 0 ||
-                f_evq_open[4] != 168 || f_completions[4] != 3 ||
+                f_evq_open[4] != 168 || f_skid_pushes[4] != 3 ||
                 f_first_push[4] != 0 || f_last_push[4] != 1193 ||
                 f_first_drain[4] != 1 || f_last_drain[4] != 1194 ||
                 f_evq_rejects[4] != 1 || f_sim_pop_rej[4] != 1 ||
@@ -690,10 +715,10 @@ module tb_event_admission;
             print_and_check_frame(4);
             print_and_check_frame(5);
             check_event_trace(0);
-            if (f_completions[3] != 168 || f_evq_admits[3] != 168 ||
+            if (f_skid_pushes[3] != 168 || f_evq_admits[3] != 168 ||
                 f_evq_close[3] != 168 || f_overflow_end[3] != 0 ||
                 f_evq_open[4] != 168 || f_budget[4] != 168 ||
-                f_completions[4] != 169 ||
+                f_skid_pushes[4] != 169 ||
                 f_first_push[4] != 1 || f_last_push[4] != 32593 ||
                 f_first_drain[4] != 2 || f_last_drain[4] != 32594 ||
                 // no accepted frame-4 arrival is applied in frame 4; the

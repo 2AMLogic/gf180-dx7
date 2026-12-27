@@ -355,12 +355,8 @@ module dx7_core (
     reg [36:0] evq [0:EVQ_DEPTH-1];   // {addr[4:0], data[31:0]}
     reg [7:0]  evq_wp, evq_rp;
     reg [8:0]  evq_cnt;
-    // DEC-014 commit set: the EVQ occupancy captured when the frame's
-    // F_COMMIT cycle ends, i.e. every event received in the closing frame
-    // (including a completion still in the skid FIFO at the tick, which
-    // drains into evq during F_COMMIT). F_EVPOP pops exactly this many
-    // entries; arrivals during the drain wait for the next frame tick, so
-    // an event received in frame N first affects sample 0 of frame N+1.
+    // Receipt is the synchronized 48th rising edge. In F_COMMIT the
+    // last closing-frame write may still be moving into the skid FIFO.
     reg [8:0]  evq_pop_budget;
     wire       evq_full  = (evq_cnt == EVQ_DEPTH);
     wire       evq_empty = (evq_cnt == 9'd0);
@@ -371,16 +367,6 @@ module dx7_core (
     // a SEC=0 drain enters evq unless the queue is full (DR-0015: rejected
     // even on a cycle that pops, reported through OVERFLOW)
     wire        evq_push_fire = skid_pop && !dr_sec && !evq_full;
-`ifdef H07_MUTATE_TICK_SKEW
-    // NEGATIVE CONTROL: stale schedule. Event application observes the
-    // queue state one cycle late, so the final write of a burst window is
-    // dropped. Event-timing conformance must fail on this build.
-    reg        evq_peek_empty_d;
-    always @(posedge clk) evq_peek_empty_d <= evq_empty | skid_pop;
-    wire       evq_peek_empty = evq_peek_empty_d;
-`else
-    wire       evq_peek_empty = evq_empty;
-`endif
     wire [36:0] evq_out = evq[evq_rp];
     wire [4:0]  ev_a    = evq_out[36:32];
     wire [31:0] ev_d    = evq_out[31:0];
@@ -1458,36 +1444,38 @@ module dx7_core (
 
     // (H10: moved here from the config/push region so every symbol these
     // and the fused block reference is already declared above)
-    // A pop applies an event only while the frame's commit set has entries
-    // left: entries admitted after the F_COMMIT snapshot stay queued for
-    // the next frame tick (DEC-014) and never advance evq_rp.
-`ifdef H03_MUTATE_DRAIN_UNTIL_EMPTY
-    // NEGATIVE CONTROL: the pre-#350 drain-until-empty schedule (F_EVPOP
-    // pops until the queue is empty, so arrivals during the drain are
-    // applied one frame early). The DEC-014 commit-boundary probes in
-    // evidence/h03-event-admission must FAIL on this build.
-    wire       ev_pop_go = (fc_state == F_EVPOP) && !evq_peek_empty;
+    wire commit_empty = evq_empty || (evq_pop_budget == 9'd0);
+`ifdef H07_MUTATE_TICK_SKEW
+    // One-clock-stale stop decision. Delay the entire eligibility check
+    // so the last one-cycle pop can read beyond the commit set.
+    reg stale_stop;
+    always @(posedge clk)
+        stale_stop <= evq_empty || skid_pop
+                   || (fc_state == F_EVPOP && evq_pop_budget == 9'd0);
+    wire ev_pop_go = (fc_state == F_EVPOP) && !stale_stop;
+`elsif H03_MUTATE_DRAIN_UNTIL_EMPTY
+    wire ev_pop_go = (fc_state == F_EVPOP) && !evq_empty;
 `else
-    wire       ev_pop_go = (fc_state == F_EVPOP) && !evq_peek_empty
-                            && (evq_pop_budget != 9'd0);
+    wire ev_pop_go = (fc_state == F_EVPOP) && !commit_empty;
 `endif
     wire       wc_pop_fire = ev_pop_go;
     wire [7:0] wc_rp_next  = (evq_rp == EVQ_DEPTH-1) ? 8'd0 : evq_rp + 8'd1;
     wire [8:0] evq_cnt_nxt = evq_cnt + (evq_push_fire ? 9'd1 : 9'd0)
                                   - (wc_pop_fire ? 9'd1 : 9'd0);
+    // If the final SPI edge coincided with the tick, the registered
+    // frame reaches skid_push during F_COMMIT and drains one clock
+    // later. Count it only if both queues will admit it (full rejects
+    // even alongside a pop). Serial writes are at least 48 SCK apart.
+    wire       tick_event_pending = skid_push && !skid_full && !wr_sec
+                                 && (evq_cnt_nxt < EVQ_DEPTH);
     // H10 single-driver merge: st_overflow previously had two drivers
     // (DEC-014 skid-full rejection in the status block, event-queue-full
     // rejection in the config/push block). One block latches both; both
     // sources only set, so the merged set condition is same-cycle exact.
-    // DEC-014 clear-on-read: a set flag is consumed when a status-read
-    // transaction ends. A status read is a transaction that clocked >= 32
-    // SCK rising edges (the whole status word) without completing a
-    // 48-bit frame -- bit_cnt keeps that count until this cs_fall resets
-    // it -- so write transactions never consume the flag. The miso_sh
-    // snapshot taken at the same edge carries ovf_nxt: the read that
-    // returns 1 keeps its captured word, and a drop coincident with the
-    // consume wins and is reported by the following read.
-    wire       st_read = cs_fall && (bit_cnt >= 6'd32);
+    // A status poll ends with exactly 32 clocks, F=0 (MSB first).
+    // bit_cnt wraps after each full 48-bit word. An interrupted F=1
+    // write therefore cannot acknowledge a drop, even at bit 32.
+    wire       st_read = cs_fall && (bit_cnt == 6'd32) && !shift_in[31];
     wire       ovf_set = (skid_push && skid_full)
                       || (skid_pop && !dr_sec && evq_full);
     // A drop during the consuming transaction itself is not in the word
@@ -1652,11 +1640,8 @@ module dx7_core (
         if (wc_pop_fire)
             evq_rp <= wc_rp_next;
         evq_cnt <= evq_cnt_nxt;
-        // DEC-014 commit set: captured as the F_COMMIT cycle's closing
-        // occupancy (after that cycle's skid -> evq transfer, before the
-        // first F_EVPOP at the next clock) and spent one per applied pop.
         if (fc_state == F_COMMIT)
-            evq_pop_budget <= evq_cnt_nxt;
+            evq_pop_budget <= evq_cnt_nxt + {8'b0, tick_event_pending};
         else if (wc_pop_fire)
             evq_pop_budget <= evq_pop_budget - 9'd1;
         shd_commit <= ((fc_state == F_COMMIT) && shd_commit) ? 1'b0
@@ -1784,7 +1769,9 @@ module dx7_core (
                                                         fc_state <= F_EVPOP;
                         end
                     endcase
-                end else begin
+                end else if (!(evq_empty && evq_pop_budget != 0)) begin
+                    // When the only eligible entry is the on-tick write,
+                    // stay in F_EVPOP for its skid-to-EVQ transfer.
                     // commit set consumed (or the stale-peek control says
                     // so): control tail; later arrivals wait for the next
                     // frame tick

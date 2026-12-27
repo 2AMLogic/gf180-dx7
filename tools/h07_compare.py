@@ -646,22 +646,18 @@ def play_sim(tool: str, binary: Path, vtext: str,
     afile = rdir / "actual.i32"
     mfile = rdir / "meta.txt"
     vfile.write_text(vtext, encoding="utf-8")
-    if tool == "iverilog":
-        cmd = ["vvp", str(binary), f"+vectors={vfile}", f"+actual={afile}",
-               f"+meta={mfile}"]
-        proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True,
-                              text=True)
-        if proc.returncode != 0 or "DONE" not in proc.stdout:
-            raise CouldNotRun(f"simulation failed: {proc.stdout[-2000:]} "
-                              f"{proc.stderr[-2000:]}")
-    else:
-        cmd = [str(binary), f"+vectors={vfile}", f"+actual={afile}",
-               f"+meta={mfile}", "+verilator+rand+reset+0"]
-        proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True,
-                              text=True)
-        if proc.returncode != 0 or "DONE" not in proc.stdout:
-            raise CouldNotRun(f"simulation failed: {proc.stdout[-2000:]} "
-                              f"{proc.stderr[-2000:]}")
+    # The bench has 128-byte filename registers. Keep path length
+    # independent of the checkout and each case's scratch directory.
+    cmd = ["vvp", str(binary.resolve())] if tool == "iverilog" else [str(binary.resolve())]
+    cmd += ["+vectors=" + os.path.relpath(vfile, REPO),
+            "+actual=" + os.path.relpath(afile, REPO),
+            "+meta=" + os.path.relpath(mfile, REPO)]
+    if tool == "verilator":
+        cmd.append("+verilator+rand+reset+0")
+    proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+    if proc.returncode != 0 or "DONE" not in proc.stdout:
+        raise CouldNotRun(f"simulation failed: {proc.stdout[-2000:]} "
+                          f"{proc.stderr[-2000:]}")
     meta = {}
     for line in mfile.read_text(encoding="utf-8").splitlines():
         parts = line.split()
@@ -870,6 +866,9 @@ def main() -> int:
 
             todo = [c for c in load_dev_cases()
                     if not only or c["id"] in only]
+            # Start the longest independent dev renders first; a long case
+            # launched at the end would leave the other workers idle.
+            todo.sort(key=lambda c: c["samples"], reverse=True)
             with concurrent.futures.ThreadPoolExecutor(
                     max_workers=args.jobs) as pool:
                 for res in pool.map(run_dev, todo):

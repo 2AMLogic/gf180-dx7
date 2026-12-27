@@ -243,11 +243,11 @@
   }
  },
  "superseded_by": {
-  "core_pin_current": "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",
+  "core_pin_current": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
   "core_pin_measured": "34f93d2d391412fc8d8495653c1a00f2860beabf9d6fb0deaffccdbd53159f58",
   "decision_record": "docs/decision-records/0012-exp-term-width-core-refreeze.md",
   "issue": 98,
-  "reason": "Every run in this bundle synthesised the DR-0011 core, whose out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole `exp_hsum` adder undef, so the pinned flow deleted the exp() datapath (0 mapped flops for `exp_y` .. `exp_pt_q`). Every area, instance count and utilisation figure here is a LOWER BOUND for the current frozen core, not its size. The direction of the non-fit verdicts cannot reverse by adding logic, so no conclusion here is withdrawn -- but no number may be cited as the refrozen core's size until these runs are redone on the current pin. Superseded again by DR-0016 (issue #350, 2026-12-27): the core pin moved to 80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be (DEC-014 commit set and clear-on-read OVERFLOW); H10 NOT_RUN on that pin.",
+  "reason": "Every run in this bundle synthesised the DR-0011 core, whose out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole `exp_hsum` adder undef, so the pinned flow deleted the exp() datapath (0 mapped flops for `exp_y` .. `exp_pt_q`). Every area, instance count and utilisation figure here is a LOWER BOUND for the current frozen core, not its size. The direction of the non-fit verdicts cannot reverse by adding logic, so no conclusion here is withdrawn -- but no number may be cited as the refrozen core's size until these runs are redone on the current pin. Superseded again by DR-0016 (issue #350, 2026-12-27): the core pin moved to 72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca (DEC-014 commit set and clear-on-read OVERFLOW); H10 NOT_RUN on that pin.",
   "status": "STALE"
  },
  "synth": {

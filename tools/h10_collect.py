@@ -137,7 +137,7 @@ SUPERSEDED_BY = {
     "core_pin_measured":
         "34f93d2d391412fc8d8495653c1a00f2860beabf9d6fb0deaffccdbd53159f58",
     "core_pin_current":
-        "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",  # DR-0016 (#350); re-run H10 on this pin
+        "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",  # DR-0016 (#350); re-run H10 on this pin
     "reason": "Every run in this bundle synthesised the DR-0011 core, whose "
               "out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole "
               "`exp_hsum` adder undef, so the pinned flow deleted the exp() "

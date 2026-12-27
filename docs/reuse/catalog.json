@@ -1449,7 +1449,7 @@
   },
   {
    "path": "tests/test_capabilities.py",
-   "sha256": "9cd5ae5eaaedfc515b362bc7a9b12268f742f4617ee42c8abcfbc6238aba2974",
+   "sha256": "96eafac5839205e8e550db7c2b921a3dde366089e2959fba895d077e6a53c06c",
    "reason": "locally authored C01 capability-DAG test suite (issue #45); tests this repo's fixed-flaw semantics, no upstream test bytes adopted. Re-pinned after the issue #206 guarded-skip evidence revision (check_output / skip-count / skip_policy validator coverage); re-pinned after the issue #232 revision (skip-token declaration controls, anchored skipped= regex, HarnessNotRun regression, fabricated-flag refusal); re-pinned after the issue #274 revision (fixed-model-challenge-v1 registration coverage, the TestFixedModelControl mutation control, and the absent-oracle / zero-skip-summary token-path tests); re-pinned after the issue #275 revision (rtl-core-v1 registration coverage, the rtl-core node and its negative-control tests). Issue #276 adds tests for rtl-exact-v1 verdicts, recovery of per-case coverage from the stamp, and detection of both H07 mutants."
   },
   {
@@ -1719,22 +1719,22 @@
   },
   {
    "path": "docs/CONTRACT-CORE-v1.md",
-   "sha256": "c8a05ebaad340ba327411b669ce9c02e49eea5f2a68858f253a3974d472bbff7",
+   "sha256": "84a17f1a7b8ab13c9897b3bb68a0faa2081d1c580d67f197b3a2fa2659334a9e",
    "reason": "locally authored H03 core interface/schedule contract (issue #25): worst-case per-frame budget, storage port schedule, interface terms citing D00 DEC ids, RTL module boundaries with N08 conformance subsets, STALE rules; re-pinned for issues #78 and #118 (I2S TX as-built geometry and stale-comment cross-link); amended under DR-0015 (issue #339): arbitrary-phase 85/169 SPI completion bounds, 168-entry EVQ carry-over and mid-pop replenishment (98/194 raw-wire strikes plus one CC123 at the design point, planning FAIL at both clocks; 16/16/16 regression and supplied-host pricing separated), and section 6 STALE/NO_VERDICT/NOT_RUN dispositions; no upstream bytes"
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "95249fa5166fc931aba661da87cedd2da4699b1fdd732cb51c7ac5b8c9462fa6",
+   "sha256": "1706f5ef589f88567b2578d29d282928824e1aa1fb9e8107ce25aec010730d53",
    "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
    "path": "tools/h03_budget_check.py",
-   "sha256": "770b76991f803f40d2a16d2cedb7898fc897a73815be12b9a6645ff552bec078",
+   "sha256": "a05858f0789a888c3b1456eef45db5e09aac9ded5e6c54779e815be12d4879b8",
    "reason": "locally authored H03 budget checker (issues #25, #141, #339): recomputes premises, arbitrary-phase 85/169 completion bounds, reachable queue/allocator strike bounds, historical 16/16/16 regression, raw-wire vs supplied-host pricing, probe frame conservation, and sha256/DEC gates, accepting negative planning margins with FAIL while rejecting restored 84/168 whole-period bounds and restored 24.576 MHz all-mixes PASS; stdlib only, no upstream bytes"
   },
   {
    "path": "tests/test_h03_contract.py",
-   "sha256": "f00c721fb210c3d6bffd19e9787ca5521d31c359f28470b0a4b21cad063a43f8",
+   "sha256": "c8a6654768f95b080ff3665b6ebac1d888ead4696473db0962f66d95fcd4ae24",
    "reason": "locally authored H03 test suite (issues #25, #339): independent first-principles recomputation of frame/SPI/EVQ/allocator bounds, 16/16/16 regression, raw-wire vs host pricing, probe conservation, STALE/NO_VERDICT/NOT_RUN dispositions, and live negative controls (mutated op_evals, burst-stripped average case, restored 84/168 whole-period drain, restored 24.576 MHz all-mixes PASS, fake 12.288 MHz PASS, drifted hashes); no upstream bytes"
   },
   {
@@ -1919,7 +1919,7 @@
   },
   {
    "path": "rtl/dx7_core.v",
-   "sha256": "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",
+   "sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
    "reason": "exp() term-width refreeze (DR-0012, issue #98): exp_t3/exp_t4/exp_t5 widened to [85:0]/[85:0]/[81:0] so the exp_hsum reads are in range (no simulated value changes; synthesis stops deleting the exp() datapath). Prior: H10 single-driver refreeze (DR-0011): fused blocks, set-only st_overflow"
   },
   {
@@ -1935,7 +1935,7 @@
   {
    "path": "tools/h07_compare.py",
    "reason": "locally authored H07 conformance harness (issue #29): N08 case resolution via n08_build_release CaseSource with a committed voice-byte cache, host-side frozen-integer frontend (dx7note.cc:46-53 detune/fine/bend), section-5 register encoding, vector emission, bit-exact comparator with first-mismatch localization, latency recording, --audit-exp sweep, exit 0/1/2; no upstream bytes; per-case dev/stress check factored out of main() into run_dev_case/run_stress_case so tools/fv_cocotb_dx7_core.py reuses the identical comparator, no behavior change (issue #150, catalog-only provenance audited); host_fine_term / host_detune_delta / host_bend_pb moved verbatim to the locally authored tools/host_frozen_int.py and the local i32 dropped (issue #158, catalog-only provenance audited); CheckFailure/CouldNotRun moved to the locally authored tools/verdict_errors.py and imported (issue #176, catalog-only provenance audited)",
-   "sha256": "354c9558f7fa2cee7b774f8c1978a0ea5a4ecf74a55716409980fee3333effda"
+   "sha256": "97724fd447e829975813e100b3e0a206e7e585c28cd019dde52a5c1f5142a942"
   },
   {
    "path": "tools/h07_synth.py",
@@ -1959,17 +1959,17 @@
   },
   {
    "path": "tools/h08_pin_check.py",
-   "sha256": "c1e6259aa52086c82e24b731d1434437d043094e218ee06be17980935120e1c4",
+   "sha256": "e4c1e670f859f9bf8463da3faa8a1391832e3bee88784ba6517fdb4aee687bcf",
    "reason": "locally authored H08 evidence runner (issue #30): per-case\n    pin-vs-flat byte-exact conformance over the committed H07 vectors +\n    corrupted-transaction injection suite + qread/status lifecycle checks;\n    runner pattern follows tools/h07_compare.py (this repo, H07)"
   },
   {
    "path": "tests/test_h08.py",
-   "sha256": "a09ebd0756dbdf013195aadafc34e266f0e05809d1225cb4c45e5bc0174b80ab",
+   "sha256": "8f9e10230a8e339c62c7a3b0076f5e89eeb1c1744d9398ae7f09cfc8dda880de",
    "reason": "CORE_SHA re-pinned to the DR-0012 refrozen core (issue #98); previously re-pinned to the DR-0011 refrozen core and for issue #94: h08_synth parse_stat hierarchy-total replay tests, negative controls, guarded relative-gate and STALE-report checks; issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #94 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes"
   },
   {
    "path": "docs/H08-PIN.md",
-   "sha256": "6ed1b4c20c74b8f534014a0e526dd264cfb2890b5762ecf33d0ca3e036db9c1f",
+   "sha256": "16c7ae15a786ff80088773be217b1bc44b0564625ba04296186e0d9e934f1e74",
    "reason": "locally authored H08 record (issue #30): as-built pin integration,\n    as-built I2S/SPI findings (F-I2S-1/2, F-OVF-1, F-STA-1, F-I2S-3),\n    H07-side stale-golden note (F-H07-STALE), injection-suite results,\n    reuse rulings; DR-0009 citation linked (issue #87); A7 chassis-synth\n    numbers marked STALE with hierarchy-total correction (issue #94); supersession note extended to the DR-0012 core pin (issue #98); issue #78 amendment note and F-I2S-1 alignment prose corrected per judge review (first_bit_delay is bench clk ticks) Re-pinned for issue #118: known-stale note for the pinned dx7_core.v I2S comments (lines 54-55, 77-78, 2300-2303: clk/4, clk/256, delayed 1 BCLK, duplicated) with the pad-level VCD measurement (4 clk LRCLK-rise to first BCLK rise, BCLK 8 clk, LRCLK 512 clk); core pin untouched; no upstream bytes."
   },
   {
@@ -2124,7 +2124,7 @@
   },
   {
    "path": "docs/decision-records/0012-exp-term-width-core-refreeze.md",
-   "sha256": "4412af392a11cb501a64168860258014ece9f689d72a825c0f0412a4eb31d8f7",
+   "sha256": "02474b37e21dce31304d4831e8692c687f0d6b5d678abfde2a2e8e7d91a72ba1",
    "reason": "locally authored exp() term-width refreeze decision record (issue #98, escalation from #86): frozen core re-pinned to the widened-exp_t* revision, cone LEC + fresh H07 battery evidence, the no-out-of-range-select rule and its structural guard, H10 marked STALE, operator-ratification gate"
   },
   {
@@ -2144,7 +2144,7 @@
   },
   {
    "path": "tools/h10_collect.py",
-   "sha256": "418be6d8c3af9bb0da7aa63e21079886184c8ee715eb77f233b66550d594c8fb",
+   "sha256": "30db7bcedabcc6e89e6b5e3b7621c9f0a1e22ccecf317fa57498716b18463d9f",
    "reason": "locally authored H10 evidence-bundle assembler (issue #32): hash-pins every number to committed evidence, NOT_RUN for absent stages, never carries numbers across stages; no upstream bytes; issue #98: records the RTL the runs measured (never a re-hash of the working tree) and carries the DR-0012 supersession record"
   },
   {
@@ -2209,12 +2209,12 @@
   },
   {
    "path": "tools/functional_verification.py",
-   "sha256": "b51b6627d8acf6252b84dc2e155dd97fc66f83aa60d790bf7d401045d7434c84",
+   "sha256": "1724166b6b24246dab07b00a77790d6065df8c2022bd6518d77f6fed31a90e71",
    "reason": "locally authored runner/checker for the committed klt functional-verification report (issue #150): normalized report-vs-rerun comparison with PASS/FAIL/STALE/NOT_RUN statuses, mutant negative controls; no upstream source, no upstream bytes, stdlib only; registered as the rtl-exact-v1 capability check with per-case verdict composition (measured mismatch FAIL, unexecuted selected case NOT_RUN, stale pin STALE), the GUARDED_SKIP token for partial runs, a tail-recoverable coverage record and sample-mismatch-required control verdicts (issue #276, catalog-only provenance audited)"
   },
   {
    "path": "tools/fv_cocotb_dx7_core.py",
-   "sha256": "42a20456001832a291f411961fb5abc2be4734ab4a6021edf488686b0cc9e228",
+   "sha256": "e4ea220bf94305c11b682cb00af2be3316f47f39c4cd7204d4fc207da593c99d",
    "reason": "locally authored thin cocotb module (issue #150): one test per H07 case calling tools/h07_compare.py's run_dev_case/run_stress_case; no upstream source, no upstream bytes"
   },
   {
@@ -2264,22 +2264,22 @@
   },
   {
    "path": "evidence/h03-event-admission/tb_event_admission.sv",
-   "sha256": "214058b749eb8063e545ebe6d752c4b6b01a6f04b1855053e6704d0d386a5e7a",
+   "sha256": "fe0c72fc4365f014ceaf4d9f8544ac4ebf82fda51e245961734df35f4314d30f",
    "reason": "locally authored SystemVerilog SPI event-admission and frame-boundary probe bench for dx7_core (issue #339): exercises 100/168/169 raw-write bursts, silent-reset allocator control, extremal phase [0..32592], skid boundary straddle, simultaneous pop+push rejection at EVQ=168, and 194-strike carry+replenish conservation with and without CC123; no upstream bytes"
   },
   {
    "path": "evidence/h03-event-admission/run_probe.py",
-   "sha256": "2d90541876554ad1a870b1f2cfc171dd705b9779c60becd013eaed8cff62243b",
+   "sha256": "8d04ce2aa1cbee36a64d65aed983abe9eaca39d17427c59101060aab62915179",
    "reason": "locally authored Verilator 5.050 runner/checker for the H03 SPI event-admission probe (issue #339); stdlib only, no upstream bytes; issue #349: a failed bench build is raised as a distinct BuildFailure and reported as exit 3 so the live test can tell an unusable C++ toolchain (NOT_RUN) from a project regression (FAIL)"
   },
   {
    "path": "evidence/h03-event-admission/results.json",
-   "sha256": "91a545e510984ae46c36ad97219fdcb69dce6bb0fc8ca7bc33f3049f1456a4c7",
+   "sha256": "74cd85ed755dc9e848c92a034d0a5f431cb9ee9779ef41828026866679998176",
    "reason": "committed Verilator 5.050 H03 SPI event-admission probe results across 9 exercised 24.576 MHz cases plus NOT_RUN / NO_VERDICT records (issue #339); locally generated, no upstream bytes"
   },
   {
    "path": "tests/test_h03_admission_probe.py",
-   "sha256": "d214d881e44e559b1cd8738996b20d0d7a140096fd47e01665480aca36921ca3",
+   "sha256": "cdc4e6b50256906b7ba9a8cc3b13755a416b4677542fc83ae2b4f70b7b60697a",
    "reason": "locally authored wave-lane live Verilator reproduction test for evidence/h03-event-admission/results.json (issue #339); guarded-skips NOT_RUN without verilator; no upstream bytes; issue #349: a failed bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN naming the host and compiler fix, project or inconclusive -> FAIL with the runner's diagnostic), with Verilator-independent verdict-mapping regression cases"
   },
   {

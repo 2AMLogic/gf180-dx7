@@ -19,7 +19,7 @@
   `evidence/h02-storage-probe/`); N01 §6/§7 schedule and storage facts; N03
   envelope cadence facts; D01 clock/board constraints; D00 decisions
   (`docs/DECISIONS-v1.md`); as-built SPI/skid/event-queue/allocator RTL
-  (`rtl/dx7_core.v`, `80cb5c3e6f09…`), supplied host (`src/gf180_dx7/host.py`,
+  (`rtl/dx7_core.v`, `72a466283a96…`), supplied host (`src/gf180_dx7/host.py`,
   `4e7457a8…`), and SPI admission probe (`evidence/h03-event-admission/`).
 - **Claim boundary:** planning verdicts, STALE dispositions, and measured RTL
   probe coverage are reported separately. All-input RTL deadline has
@@ -138,18 +138,17 @@ In `rtl/dx7_core.v`:
 - **Commit-set pop loop (`F_EVPOP`, DR-0016) and occupied allocator:** `F_COMMIT`
   runs at offset `0` (`SEC=1, A=0x42` bypasses `evq`, so `shd_commit = 1` can
   coincide with `evq_open = 168`) and captures the frame's **commit set**:
-  `evq_pop_budget` = the `evq` occupancy when that cycle ends, i.e. every
-  `SEC=0` write whose SPI completion fell in the closing frame (a completion
-  one clock before the tick is still in the skid FIFO at the tick and drains
-  into `evq` during the tick cycle; one *on* the tick drains during
-  `F_COMMIT`). `F_EVPOP` begins at offset `1` and applies exactly that many
-  entries; a completion one clock after the tick or later waits for the next
+  `evq_pop_budget` includes the occupancy after that cycle's drain and an
+  admissible SEC=0 write received on the tick. Receipt is the synchronized
+  rising edge that samples bit 48. A before-tick completion drains at offset
+  0. An on-tick completion drains at offset 1 and, if it is the only entry,
+  pops at offset 2. A completion after the tick waits for the next
   frame tick, and `evq_rp` never advances without an applying pop. With all
   16 voices occupied and sounding,
   each raw `EA_NOTEON` enters `F_ALLOC` (`!free_found`, `match_found ||
   steal_found`, `kind = 1`) and completes a strike in **26 core clocks** (under
   a completely silent patch where `sounding == 0 && in_rel == 0`, `F_ALLOC`
-  exits in 2 clocks with 0 strikes). Because nothing admitted after the tick
+  exits in 2 clocks with 0 strikes). Because nothing received after the tick
   is popped in the same frame, the pops in a frame are exactly its commit
   set, bounded by `EVQ_DEPTH = 168` and, from a non-overrunning prior frame,
   by that frame's admissions (`85` at 12.288 MHz). The 26-clock strike
@@ -217,7 +216,7 @@ with the same transaction counts. U04 serializes note-off 60 as
 `00000002003c` and the status poll as `800000000000`. The RTL accepts a
 write when bit 47 is set and selects note-off by address 1. On the RTL the
 host note-off word therefore produces no write, and the poll has the note-on
-address. The 91/183 pops assume translated, unmatched RTL note-offs with
+address. The 83/167 pops assume translated, unmatched RTL note-offs with
 17-clock service. Direct supplied-host timing has **NO_VERDICT** at both clocks.
 
 | Workload / witness | Clock | Frame clocks | Demand | Utilization | Signed margin | Planning verdict |
@@ -228,10 +227,10 @@ address. The 91/183 pops assume translated, unmatched RTL note-offs with
 | Historical 16/16/16 (arbitrary-phase 169-drain, 48 raw / 160 host writes) | 24.576 MHz | 32,768 | 17,345 | 52.93% | **+15,423** | **PASS** (vector only) |
 | Translated host single-frame note-on mix (`10` on + `3` off = `83` writes) | 12.288 MHz | 16,384 | 14,781 | 90.22% | +1,603 | single-frame subset |
 | Translated host single-frame max (`83` note-offs = `83` writes) | 12.288 MHz | 16,384 | 16,381 | 99.98% | +3 | single-frame subset |
-| Translated host note-off carry scenario (`91` note-offs, `evq_close = 75`) | 12.288 MHz | 16,384 | 16,765 | 102.33% | **−381** | **FAIL** |
+| Translated host note-off carry scenario (`83` note-offs, `evq_close = 83`) | 12.288 MHz | 16,384 | 16,381 | 99.98% | **+3** | **PASS** (translated scenario) |
 | Translated host single-frame note-on mix (`20` on + `7` off = `167` writes) | 24.576 MHz | 32,768 | 17,297 | 52.79% | +15,471 | **PASS** (translated scenario) |
 | Translated host single-frame max (`167` note-offs = `167` writes) | 24.576 MHz | 32,768 | 20,497 | 62.55% | +12,271 | **PASS** (translated scenario) |
-| Translated host note-off carry scenario (`183` note-offs; 334-bound = 28,513 / +4,255) | 24.576 MHz | 32,768 | 21,265 | 64.90% | **+11,503** | **PASS** (translated scenario) |
+| Translated host note-off carry scenario (`167` note-offs, `evq_close = 167`) | 24.576 MHz | 32,768 | 20,497 | 62.55% | **+12,271** | **PASS** (translated scenario) |
 | EE 100 raw note-ons + original non-event rows (`17,344 − 4,864 + 100 × 224`) | 24.576 MHz | 32,768 | 34,880 | 106.45% | **−2,112** | **FAIL** |
 | Probe Frame 4 isolated 100 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 34,648 | 105.74% | **−1,880** | **FAIL** |
 | Probe Frame 4 isolated 168 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 49,880 | 152.22% | **−17,112** | **FAIL** |
@@ -293,8 +292,9 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
 - **Application timing (DEC-014, NUM-011).** An event received in frame *N*
   must first affect sample 0 of frame *N+1*, as specified in §4.5.
   **RTL conformance PASS (DR-0016, #350).** The frame's commit set is the
-  `evq` occupancy captured when `F_COMMIT` ends (every completion of the
-  closing frame, including one still in the skid FIFO at `frame_tick`);
+  EVQ occupancy at the end of `F_COMMIT` plus an admissible SEC=0 write
+  whose synchronized 48th SCK edge occurred on the tick. That last write
+  reaches skid at offset 0 and EVQ at offset 1;
   `F_EVPOP` applies exactly that set. Frame 4 of `carry_replenish_337` now
   pops its 168 opening entries and applies none of the 169 same-frame
   arrivals; four `tick_edge` probes (completion one clock before / on / one
@@ -313,9 +313,8 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
 - **Overflow policy (DEC-014).** Report explicit rejection in the sticky
   `OVERFLOW` status bit, clear it on read, and have the host retry the dropped
   write. Silent drops and deferral are forbidden. **RTL conformance PASS
-  (DR-0016, #350).** A status read is a transaction that clocked ≥ 32 SCK
-  rising edges after its last 48-bit frame (a write transaction never
-  consumes the flag). Under the as-built F-STA-1 snapshot-at-transaction-end,
+  (DR-0016, #350).** A status read is exactly 32 clocks with F=0 since CS assertion or the last
+  complete word. Interrupting an F=1 write at any bit preserves the flag. Under the as-built F-STA-1 snapshot-at-transaction-end,
   the read returning 1 keeps its captured word while the next snapshot shows
   the consumed state; a drop during (or coincident with) the consuming read
   is not in that word and stays set for the next response. H08 `inj-ovf`
@@ -412,7 +411,7 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
     whole-period bound and does not cover 169 arbitrary-phase completions or
     194 raw-wire `EA_NOTEON` strikes. H07's **RTL-vs-frozen-model PCM
     bit-exactness** across its 34 vectors is unaffected (`rtl/dx7_core.v`
-    was unchanged at `f33cecbd…`; since #350 the core is `80cb5c3e6f09…` and
+    was unchanged at `f33cecbd…`; since #350 the core is `72a466283a96…` and
     H07's bit-exactness evidence is STALE pending the DR-0016 refreeze).
   - **H08 pin burst-bound citations (`docs/H08-PIN.md`, `tests/test_h08.py`) —
     `STALE`:** citations treating H03 §4.2's 168-period bound as unoverflowable
@@ -422,23 +421,18 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
   - **H01, H02, H04, H05, H06 slice evidence — unaffected** (`sha256` anchors
     verified; standalone slice timings remain slice bounds, not an integrated
     all-input WCET proof).
-- **DR-0016 STALE disposition (#350, core `80cb5c3e6f09…`):**
+- **DR-0016 STALE disposition (#350, core `72a466283a96…`):**
   - **Both DR-0015 interface conformance FAILs are closed** by the RTL change
     (`rtl/dx7_core.v` is no longer `f33cecbd…`); the H03 probe (13 runs plus
     the three drain-until-empty control runs) and the H08 `ovf` /
     `ovf-combined` injections are refreshed on the new core, with the
     `-DH08_MUTATE_OVF_RESET_ONLY` control failing as required.
-  - **Core-refreeze evidence produced on `f33cecbd…` — `STALE` as evidence
-    about the current core** (DR-0012's standing rule): the Icarus
-    functional-verification report and the `rtl-exact` capability stamp
-    (`evidence/t1-functional/report.json`,
-    `evidence/capabilities/rtl-exact.json`), the H07 battery runs and
-    synthesis report, the exp-range refreeze evidence, the H10 bundle and
-    report. They were **NOT_RUN** in the #350 session (the FV lane alone is
-    ~35 min of Icarus plus controls) and must be regenerated on the new pin;
-    `make test-fast` reports the `rtl-exact` stamp `STALE` until then. The
-    `dir-base` vector re-rendered on the new core is byte-identical to the
-    committed stream; the other H07/H08 vectors were not re-run.
+  - On the revised core, the Icarus functional report records 23 passing
+    cases and both required controls detect sample divergence. The H07
+    stress report records four passing Verilator cases. The full H07
+    battery, H07 synthesis, cone equivalence, mapped census and H10
+    synthesis evidence remain **STALE**. See the capability record for
+    the independent stamp status and the H08 summary for per-case coverage.
 - **Artifact drift:** drift of any hash in `depends_on` (N08 bundle, numeric
   profile, H01/H02 evidence, H03 SPI admission probe) fails
   `tools/h03_budget_check.py` and marks every H03-derived budget STALE.

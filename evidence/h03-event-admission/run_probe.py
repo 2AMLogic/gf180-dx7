@@ -92,7 +92,7 @@ CASES = (
         "id": "phase_max_170",
         "plusargs": ["+mode=phase_max"],
         "patch": "sustained_op6_l99",
-        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32575: 169 completions land in Frame 3 at exact offsets 0, 194, ..., 32592 (168 admitted, 1 rejected), and the 170th lands across the boundary at Frame 4 offset 18 and is carried to Frame 5 (not applied in Frame 4)",
+        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32575: 169 skid pushes land in Frame 3 at offsets 0, 194, ..., 32592 (all admitted; the first completed on the Frame 2 tick and is applied in Frame 3), and the 170th lands across the boundary at Frame 4 offset 18 and is carried to Frame 5 (not applied in Frame 4)",
     },
     {
         "id": "skid_straddle_169",
@@ -122,25 +122,25 @@ CASES = (
         "id": "tick_edge_before",
         "plusargs": ["+mode=tick_edge", "+edge=before"],
         "patch": "sustained_op6_l99",
-        "stimulus": "One CC120 (all sound off) write whose synchronized completion (skid_push) falls at Frame 3 offset 32766, one core clock before frame_tick, so it is still in the skid FIFO at the tick and drains into evq during the tick cycle; a second core receives the same stimulus without that write",
+        "stimulus": "One CC120 (all sound off) write whose synchronized 48th SCK rise falls at Frame 3 offset 32766, one core clock before frame_tick, so skid push is on the tick and EVQ admission at 4/0; a second core receives the same stimulus without that write",
     },
     {
         "id": "tick_edge_on",
         "plusargs": ["+mode=tick_edge", "+edge=on"],
         "patch": "sustained_op6_l99",
-        "stimulus": "One CC120 write completing on the frame_tick cycle (Frame 3 offset 32767): it sits in the skid FIFO at offset 0 of Frame 4 and drains into evq during F_COMMIT, entering that frame's commit set; control core without the write",
+        "stimulus": "One CC120 write completing on the frame_tick cycle (Frame 3 offset 32767): skid push follows at 4/0, EVQ admission at 4/1 and application at 4/2; control core without the write",
     },
     {
         "id": "tick_edge_after",
         "plusargs": ["+mode=tick_edge", "+edge=after"],
         "patch": "sustained_op6_l99",
-        "stimulus": "One CC120 write completing one core clock after frame_tick (Frame 4 offset 0): it drains into evq at offset 1, after the commit set was captured, so it must wait for the next frame tick; control core without the write",
+        "stimulus": "One CC120 write completing one core clock after frame_tick (Frame 4 offset 0): it drains into evq at offset 2, after the commit set was captured, so it must wait for the next frame tick; control core without the write",
     },
     {
         "id": "tick_edge_drain",
         "plusargs": ["+mode=tick_edge", "+edge=drain"],
         "patch": "sustained_op6_l99",
-        "stimulus": "168 note-ons fill the queue in Frame 3 (Frame 4 commit set 168) and one CC120 completes at Frame 4 offset 493 while F_EVPOP is spending that set: it is admitted at offset 494 and must not be applied until Frame 5; control core receives the 168 note-ons but not the CC120",
+        "stimulus": "168 note-ons fill the queue in Frame 3 (Frame 4 commit set 168) and one CC120 completes at Frame 4 offset 492 while F_EVPOP is spending that set: it is admitted at offset 494 and must not be applied until Frame 5; control core receives the 168 note-ons but not the CC120",
     },
 )
 
@@ -161,7 +161,7 @@ NOT_RUN_CASES = (
         "id": "all_patch_and_event_mix_rtl_wcet_24m576",
         "clock_hz": 24576000,
         "status": "NOT_RUN",
-        "reason": "The probe exercises sustained and silent-reset patches up to 194 occupied strikes/frame; an exhaustive worst-case RTL cycle proof across all 32 algorithms, 96-op AM-sensitivity exp() paths, refresh_pending, and controller/note-off interleavings was not run, so all_admissible_frames_rtl_deadline remains NO_VERDICT.",
+        "reason": "The probe exercises sustained and silent-reset patches up to 168 occupied strikes/frame; an exhaustive worst-case RTL cycle proof across all 32 algorithms, 96-op AM-sensitivity exp() paths, refresh_pending, and controller/note-off interleavings was not run, so all_admissible_frames_rtl_deadline remains NO_VERDICT.",
     },
 )
 
@@ -207,8 +207,8 @@ def boundary_verdict(run: dict) -> str:
             return "FAIL"
     edge = run.get("edge")
     if edge is not None:
-        if not (edge["pop_frame"] == edge["push_frame"] + 1
-                and edge["pop_off"] == 1 and edge["pops"] == 1
+        if not (edge["pop_frame"] == edge["wire_frame"] + 1
+                and edge["pop_off"] == (2 if edge["case"] == "on" else 1) and edge["pops"] == 1
                 and edge["diff_frame"] == edge["pop_frame"]
                 and edge["diff_sample"] == 0):
             return "FAIL"
@@ -356,7 +356,8 @@ def build_and_run(jobs: int = 2) -> dict:
             if line.startswith(("EV ", "RETRY", "EDGE"))
         ]
         frames = [line.strip() for line in r.stdout.splitlines() if line.startswith("FRAME ")]
-        failed = r.returncode != 0 and "DEC-014" in r.stdout
+        assertion = failing_assertion(r.stdout)
+        failed = r.returncode != 0 and "DEC-014 commit boundary violated" in assertion
         controls.append(
             {
                 "id": case["id"],
@@ -365,7 +366,7 @@ def build_and_run(jobs: int = 2) -> dict:
                 "exit_code": r.returncode,
                 "status": "PASS" if failed else "FAIL",
                 "expected": "the drain-until-empty schedule fails the DEC-014 commit-boundary assertion",
-                "failing_assertion": failing_assertion(r.stdout),
+                "failing_assertion": assertion,
                 "frame_lines": frames,
                 "trace": trace,
             }
@@ -431,9 +432,14 @@ def main(argv: list[str] | None = None) -> int:
     rendered = json.dumps(fresh, indent=2) + "\n"
     if args.write:
         RESULTS_PATH.write_text(rendered, encoding="utf-8")
-        print(
-            f"wrote {RESULTS_PATH.relative_to(REPO_ROOT)} ({len(fresh['exercised_runs'])} runs)"
-        )
+        print(f"wrote {RESULTS_PATH} ({len(fresh['exercised_runs'])} runs)")
+    required = ("exercised_cases_24m576", "commit_boundary_exercised_24m576",
+                "commit_boundary_negative_control_detected")
+    for key in required:
+        if fresh["verdicts"].get(key) != "PASS":
+            print(f"FAIL: {key} did not pass", file=sys.stderr)
+            return 1
+    if args.write:
         return 0
 
     if not RESULTS_PATH.is_file():
@@ -454,11 +460,10 @@ def main(argv: list[str] | None = None) -> int:
     if simulator.get("tool") != "verilator":
         print("FAIL: simulator.tool mismatch", file=sys.stderr)
         return 1
-    if build_options(simulator.get("build_command", "")) != build_options(
-        fresh["simulator"]["build_command"]
-    ):
-        print("FAIL: simulator.build_command mismatch", file=sys.stderr)
-        return 1
+    for key in ("build_command", "control_build_command"):
+        if build_options(simulator.get(key, "")) != build_options(fresh["simulator"][key]):
+            print(f"FAIL: simulator.{key} mismatch", file=sys.stderr)
+            return 1
     print(
         f"h03 admission probe check PASS ({len(fresh['exercised_runs'])} runs reproduced)"
     )

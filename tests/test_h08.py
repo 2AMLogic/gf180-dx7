@@ -39,6 +39,8 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
+import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vlt_toolchain as VT  # noqa: E402
 
@@ -59,7 +61,7 @@ BIN = os.path.join(REPO, "build", "h08", "simtbA.obj", "simtbA")
 # results/h08/summary.json); the pin here tracks the current revision.
 CORE_SHA = {
     "rtl/dx7_core.v":
-        "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",
+        "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
     "rtl/env_unit.v":
         "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
     "rtl/alg_router.v":
@@ -192,7 +194,7 @@ class TestH08Evidence(unittest.TestCase):
         self.assertEqual(st[3]["ovf"], 0, "OVERFLOW must clear on read")
         self.assertEqual([s["ovf"] for s in st[4:6]], [0, 0])
         self.assertEqual((st[6]["ovf"], st[7]["ovf"]), (1, 0), "second drop")
-        self.assertEqual([s["ovf"] for s in st[7:11]], [0, 1, 0, 0],
+        self.assertEqual([s["ovf"] for s in st[7:11]], [0, 0, 1, 0],
                          "coincident drop visible in the next response")
         self.assertEqual(mo["qreads"][11], "0x00000000",
                          "post-pad-reset canary (F-STA-1)")
@@ -227,6 +229,27 @@ class TestH08Evidence(unittest.TestCase):
                                os.path.join(d, "flat.i32")), -1)
         self.assertNotEqual(cmp16(os.path.join(d, "pin.i32"),
                                   os.path.join(d, "full-pin.i32")), -1)
+
+    def test_omitted_case_with_previous_overrun_is_not_run(self):
+        from tools import h08_pin_check as runner
+        prior = self.summary()
+        prior["runs"]["dir-base"]["pin_overrun"] = "1"
+        prior["runs"]["dir-base"]["refreshed_on_current_core"] = True
+        prior["runs"]["dir-base"]["core_sha256"] = runner.core_sha()
+        with tempfile.TemporaryDirectory() as tmp, (
+            mock.patch.object(runner, "RES", tmp)
+        ), mock.patch.object(sys, "argv", ["probe", "--cases", "", "--skip-inj", "--skip-build"]), (
+            mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="Verilator test"))
+        ):
+            path = os.path.join(tmp, "summary.json")
+            with open(path, "w") as f:
+                json.dump(prior, f)
+            self.assertEqual(runner.main(), 0)
+            with open(path) as f:
+                result = json.load(f)
+        row = next(v for v in result["verdicts"] if v["name"] == "case:dir-base")
+        self.assertEqual(row["status"], "NOT_RUN")
+        self.assertEqual(result["runs"]["dir-base"]["pin_overrun"], "1")
 
     def test_summary_verdicts(self):
         summ = self.summary()
@@ -316,10 +339,10 @@ class TestH08LiveControls(unittest.TestCase):
         shutil.copy(vecfile, vf)
         a = os.path.join(outdir, tag + ".i32")
         m = os.path.join(outdir, tag + ".meta")
-        p = subprocess.run([BIN, "+vectors=" + tag + ".txt",
-                            "+actual=" + tag + ".i32", "+meta=" + tag + ".meta"],
+        p = subprocess.run([BIN, "+vectors=" + os.path.relpath(vf, REPO),
+                            "+actual=" + os.path.relpath(a, REPO), "+meta=" + os.path.relpath(m, REPO)],
                            capture_output=True, text=True, timeout=1800,
-                           cwd=outdir)
+                           cwd=REPO)
         self.assertEqual(p.returncode, 0, tag)
         self.assertNotRegex(p.stdout, r"FAIL tb_")
         return a, m, p.stdout
@@ -403,7 +426,7 @@ class TestH08LiveControls(unittest.TestCase):
         st = [bits(q) for q in mm["qreads"]]
         self.assertEqual(st[2]["ovf"], 1, "live: overflow must set")
         self.assertEqual(st[3]["ovf"], 0, "live: clear-on-read")
-        self.assertEqual(st[8]["ovf"], 1, "live: coincident drop visible next")
+        self.assertEqual(st[9]["ovf"], 1, "live: coincident drop visible next")
         self.assertEqual(st[12]["ovf"], 0, "live: pad reset must clear")
         self.assertEqual(mm["qreads"], meta(os.path.join(d, "pin.meta"))["qreads"],
                          "live qread map must reproduce the committed one")

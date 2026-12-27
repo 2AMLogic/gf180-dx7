@@ -104,9 +104,10 @@ ALL_CASES = ["dir-base",
 
 
 def run_sim(exe, vec, actual, meta, timeout=2400):
-    p = subprocess.Popen([exe, "+vectors=" + vec,
-                          "+actual=" + actual, "+meta=" + meta],
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen([exe, "+vectors=" + os.path.relpath(vec, ROOT),
+                          "+actual=" + os.path.relpath(actual, ROOT),
+                          "+meta=" + os.path.relpath(meta, ROOT)],
+                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out = p.communicate(timeout=timeout)[0].decode()
     ok = (p.returncode == 0)
     if re.search(r"FAIL tb_", out):
@@ -219,27 +220,13 @@ def main():
     # Cases not selected for this refresh are carried over from the committed
     # summary and reported NOT_RUN on the current core (never a pass).
     for case in ALL_CASES:
-        if case in cases or case not in prev.get("runs", {}):
+        if case in cases:
             continue
-        carried = dict(prev["runs"][case])
-        if carried.get("refreshed_on_current_core") and carried.get("core_sha256") == cur_core \
-                and carried.get("pin_vs_flat", [None])[0] == "identical" \
-                and carried.get("pin_vs_committed_golden", [None])[0] == "identical":
-            results[case] = carried
-            verdicts.append(("case:%s" % case, "PASS",
-                             "reused from the run on core %s earlier in this refresh; "
-                             "pin==flat byte-exact; committed golden identical"
-                             % cur_core[:12]))
-            continue
+        carried = dict(prev.get("runs", {}).get(case, {}))
         carried["refreshed_on_current_core"] = False
-        carried["note"] = ("carried over from the committed evidence produced on "
-                           "rtl/dx7_core.v f33cecbd...; not re-run on the current "
-                           "core (Verilator wall budget of this refresh)")
+        carried["note"] = "Historical measurements retained. Case omitted from this run."
         results[case] = carried
-        verdicts.append(("case:%s" % case, "NOT_RUN",
-                         "not re-run on core %s in this refresh; committed "
-                         "f33cecbd evidence retained (pin==flat byte-exact, "
-                         "golden %s)" % (cur_core[:12], carried.get("pin_vs_committed_golden"))))
+        verdicts.append(("case:%s" % case, "NOT_RUN", "omitted from --cases"))
     for case in cases:
         if case not in ALL_CASES:
             print("FATAL unknown case %s" % case, file=sys.stderr)
@@ -448,6 +435,8 @@ def main():
             "G 1\n"           # next frame start: the burst cannot straddle a tick
             "Y 0 168 30 00000001\n"  # 168 rate-violating no-op events fill evq
             "Y 0 1 00 00006464\n"    # identifiable note-on (note 100): rejected
+            "X 1 10 00000001 47\n"  # truncated write after the drop
+            "X 1 10 00000001 32\n"  # status length, but write flag set
             "Q\nQ\n"          # [2] OVERFLOW=1, [3] OVERFLOW=0 (clear-on-read)
             "G 1\n"           # tick: the 168 queued entries are applied
             "E 0 00 00006464\n"      # host retry at compliant speed: admitted
@@ -456,6 +445,7 @@ def main():
             "G 1\n"
             "Y 0 169 30 00000001\n"  # second forced drop (169th into a full queue)
             "Q\nQ\n"          # [6] OVERFLOW=1 again, [7] OVERFLOW=0
+            "W 1\n"           # let the previous synchronized CS release finish
             "K\n"             # arm a drop coincident with the next read's consume
             "Q\nQ\nQ\n"       # [8] stale 0, [9] OVERFLOW=1 (coincident drop),
                              # [10] OVERFLOW=0 (consumed)
@@ -492,11 +482,9 @@ def main():
             if st[6]["ovf"] != 1 or st[7]["ovf"] != 0:
                 bad.append("second drop not reported then cleared: %s"
                            % [mo["qreads"][i] for i in (6, 7)])
-            # coincident drop: K arms at the end of read [7], the forced drop
-            # lands on that read's consume cycle, so [7] returns the stale
-            # word, the NEXT response [8] must carry the drop and [9] must be
-            # clean again ([10] is a second clean read)
-            if st[7]["ovf"] != 0 or st[8]["ovf"] != 1 or st[9]["ovf"] != 0 or st[10]["ovf"] != 0:
+            # K is armed between transactions, after the prior CS release.
+            # The drop on read 8 must be visible on read 9 and consumed there.
+            if [s["ovf"] for s in st[8:11]] != [0, 1, 0]:
                 bad.append("coincident drop not visible in the next status response: %s"
                            % [mo["qreads"][i] for i in (7, 8, 9, 10)])
             if len(mo["kinjects"]) != 1:
@@ -527,6 +515,10 @@ def main():
                       and x["ovf_before"] == 0 and x["ovf_nxt"] == 1]
         set_snaps = [x for x in snaps if x["ovf_set"] == 1 and x["ovf_before"] == 0
                      and x["ovf_nxt"] == 1 and x["st_read"] == 0]
+        for length in (32, 47):
+            if not any(x["bit_cnt"] == length and x["st_read"] == 0
+                       and x["ovf_before"] == x["ovf_nxt"] == 1 for x in snaps):
+                bad.append("missing retained OVERFLOW after %d-bit write" % length)
         if len(consumed) < 3:
             bad.append("fewer than 3 traced consume snapshots: %d" % len(consumed))
         if len(set_snaps) < 2:
@@ -542,7 +534,7 @@ def main():
                          "then 0 without pad reset (qread2/3); second drop 1 then 0 "
                          "(qread6/7); retry admitted and applied exactly once "
                          "(evpop frame %s); coincident drop visible in the next "
-                         "response (qread8=1, qread9=0); pad-reset canary and "
+                         "response (qread9=1, qread10=0); pad-reset canary and "
                          "FRESH re-arm retained (qread11/12); OVERRUN never"
                          % (pop_id[0][2] if pop_id else "?")))
         results["inj-ovf"] = {"qreads": mo["qreads"], "ureads": mo["ureads"],

@@ -10,7 +10,7 @@
   (the `_FEEDBACK_MASK` codec revision, issue #342)
 - **Bundle:** `reference/release/` —
   `manifest.json` (bundle sha256
-  `14b2ab797bc045061da03ad51ef97019340b256dd14a077cc3a46de606104c71`; DR-0007
+  `1e8922660a24100c96443c341c5539a625c5970a325e9344d1fe9d9f3f2eab31`; DR-0007
   predecessor `81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c`) +
   `vectors/<case>.f32` (51 files, 15,456,000 bytes, byte-identical to DR-0007)
 - **Tools:** [tools/n08_build_release.py](../tools/n08_build_release.py) ·
@@ -35,7 +35,7 @@
   bundle** — no AGREE_EXACT verdict is claimed for it until it is re-run on
   an oracle-equipped host (#279) — and three archive-gated rows were
   retained from DR-0007 rather than re-rendered. Against this bundle the
-  Icarus `rtl-exact` lane is bit-exact (23/23 graded cases); the H07
+  Icarus `rtl-exact` lane is **STALE** (not re-run); the H07
   Verilator battery is **STALE** until re-run. The release advances the
   RTL-oracle claim only — not
   original-DX7 fidelity, not RTL agreement itself, not a musical claim
@@ -84,8 +84,15 @@ change fails the verifier and makes **all H-series conformance STALE**
 (DR-0007). A re-freeze that changes a pinned module is a new decision
 record plus a full re-freeze; DR-0016 is the first one, and its
 `tools/n08_build_release.py --retain-from <predecessor manifest>` carries
-archive-gated rows the build host cannot re-render (tagged
-`retained_from_bundle`, re-verified wherever the archive is present).
+archive-gated rows the build host cannot re-render (listed in the
+manifest's uncovered `provenance.retained_rows`, re-verified wherever the
+archive is present). The bundle id is the same with or without the archive.
+The archive-less rebuild is:
+
+```sh
+python3 tools/n08_build_release.py \
+  --retain-from reference/release/manifest-dr0007.json
+```
 
 ## 3. Challenge run (frozen thresholds)
 
@@ -95,13 +102,15 @@ preregistration edit (bundle hash + spec binding break). Had any row
 failed, it would be recorded as a bounded finding here with no retuning and
 no case swap.
 
-**Status at the current bundle (`14b2ab79…`, DR-0016): NOT_RUN — 21/21
+**Status at the current bundle (`1e892266…`, DR-0016): NOT_RUN — 21/21
 rows.** The pinned oracle binary was absent on the re-freeze host, so
 `reference/release/challenge-results.json` records every case as NOT_RUN
 with the diagnostic; each row's model render reproduces its frozen vector
 and chains byte-identically to the DR-0007 observation below. No AGREE_EXACT
 verdict is claimed for this bundle until the challenge is re-run on an
-oracle-equipped host (#279).
+oracle-equipped host (#279). **The bundle is not qualified for release:**
+`tests/test_n08_release.py::TestChallengeRecord` fails until that evaluated
+record is committed.
 
 **Status at the DR-0007 bundle (`81bcc43c…`), retained verbatim in
 `reference/release/challenge-results-dr0007.json`:**
@@ -125,7 +134,7 @@ finding here with no retuning and no case swap — none did.
 Each mutation is applied to the frozen model at runtime; the release
 verification must CATCH it (re-rendered sha256 diverges; verifier exits 1
 naming the case). Committed results: `reference/release/mutation-results.json`
-(re-run at DR-0016 against bundle `14b2ab79…`, 5/5 detected; the same five
+(re-run at DR-0016 against bundle `1e892266…`, 5/5 detected; the same five
 were detected at the DR-0007 freeze).
 
 | Mutation | Defect class | Seam | Detected on |
@@ -170,7 +179,7 @@ naming the case; a drifted model-module hash fails the STALE rule.
 
 - **DR-0007 freeze (bundle `81bcc43c…`):** build, verify, challenge,
   mutations **PASS** (see §2–4); recorded here as the historical record.
-- **DR-0016 re-freeze (bundle `14b2ab79…`, current):**
+- **DR-0016 re-freeze (bundle `1e892266…`, current):**
   - Build: **PASS** — 51 vectors, byte-identical to DR-0007 (48 re-rendered
     on the re-freeze host, 3 archive-gated rows retained).
   - Verification (`tools/n08_challenge.py --verify-release` on the re-freeze
@@ -183,13 +192,11 @@ naming the case; a drifted model-module hash fails the STALE rule.
   - Full unittest suite (`make test`) at this revision: **NOT_RUN** on the
     re-freeze host; the fast lane, `tests/test_n08_release.py` and
     `tests/test_capabilities.py` ran.
-  - H-series conformance against this bundle: the `rtl-exact` capability
-    was re-stamped on the re-freeze host — **23/23 graded Icarus cases
-    PASS bit-exact** (85,952 samples; 4 stress goldens included), both
-    mutant controls detected, node NOT_RUN only because 11 cases are never
-    graded in that lane. `fixed-model` and `oracle-identity` re-stamped
-    **NOT_RUN** (oracle absent). The H07 Verilator battery records still
-    name the DR-0007 model identity: **STALE**, not re-run.
+  - H-series conformance against this bundle: `rtl-exact` is **STALE** (last
+    run at an earlier bundle id of this change with the same vector bytes;
+    not re-run). `fixed-model` and `oracle-identity` are **NOT_RUN** (oracle
+    absent). The H07 Verilator battery records still name the DR-0007 model
+    identity: **STALE**.
 - A release **tag** should be cut at merge by the owner (issue evidence
   names a release tag; tagging a pre-merge commit from a worktree branch
   would pin the wrong tree).

@@ -24,16 +24,14 @@ Sections:
    share one result (issue #351).
 8. Challenge record: bound to the bundle, evaluated at the frozen
    thresholds (byte-identical), every preregistered challenge case present
-   with AGREE_EXACT at this freeze — or, for a re-freeze whose manifest
-   declares the challenge NOT_RUN (DR-0016), every row NOT_RUN with the
-   oracle diagnostic while the retained predecessor record chains each row
-   byte-identically to its AGREE_EXACT observation. An oracle-less
-   challenge run writes nothing unless --record-not-run is given.
+   with AGREE_EXACT. A NOT_RUN record does not qualify a release. An
+   oracle-less challenge run writes nothing unless --record-not-run is
+   given.
 9. Exclusions: the indeterminate/divergent/blocked cases are recorded with
    reasons and absent from the bundle.
 10. Retained archive-gated rows: without the pinned archive a dev32 row is
     guarded NOT_RUN; --retain-from carries it unchanged from a predecessor
-    bundle, tagged with the bundle its vector was rendered at.
+    bundle (recorded in provenance, not in the bundle identity).
 
 No fidelity claim: software-reference agreement only (DEC-001, plan
 section 7). Stdlib-only.
@@ -203,22 +201,27 @@ class TestCommittedBundle(unittest.TestCase):
             want = "challenge" if case["id"] in challenge_ids else "dev"
             self.assertEqual(case["set"], want, case["id"])
 
-    def test_retained_rows_name_the_declared_predecessor(self):
-        """Rows carried through a re-freeze (DR-0016) are tagged with the
-        bundle their vectors were rendered at, never silently re-owned."""
-        refreeze = _load(SPEC_PATH).get("refreeze") or {}
-        retained = [c for c in self.manifest["covered"]["cases"]
-                    if "retained_from_bundle" in c]
-        if not refreeze:
-            self.assertEqual(retained, [])
-            return
-        for case in retained:
-            self.assertIn(case["id"], ("dev32-03", "dev32-06", "dev32-30"))
-            self.assertEqual(case["retained_from_bundle"],
-                             refreeze["predecessor_bundle_sha256"], case["id"])
-            self.assertTrue(case["archive_gated"], case["id"])
-            self.assertNotEqual(case["retained_from_bundle"],
-                                self.manifest["bundle_sha256"])
+    def test_retention_is_provenance_not_identity(self):
+        covered = self.manifest["covered"]
+        for case in covered["cases"]:
+            self.assertNotIn("retained_from_bundle", case, case["id"])
+        retained = self.manifest["provenance"].get("retained_rows", {})
+        declared = (covered.get("refreeze") or {}).get(
+            "predecessor_bundle_sha256")
+        for case_id, bundle in retained.items():
+            self.assertIn(case_id, ("dev32-03", "dev32-06", "dev32-30"))
+            self.assertEqual(bundle, declared, case_id)
+
+    def test_documented_rebuild_reproduces_the_committed_bundle_id(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            with mock.patch.object(n08_build_release, "DEFAULT_ARCHIVE",
+                                   td / "absent.zip"):
+                summary = build_bundle(
+                    td / "out", retain_from=RELEASE / "manifest-dr0007.json")
+            self.assertEqual(summary["n_not_run"], 0)
+            self.assertEqual(summary["bundle_sha256"],
+                             self.manifest["bundle_sha256"])
 
 
 @unittest.skipUnless(MANIFEST.is_file(),
@@ -368,11 +371,10 @@ class TestRetainedArchiveGatedRows(unittest.TestCase):
             self.assertEqual((summary["n_not_run"], summary["n_retained"]),
                              (0, 1))
             self.assertNotIn("status", row)
-            for key, value in pred_row.items():
-                self.assertEqual(row[key], value, key)
-            self.assertEqual(row["retained_from_bundle"],
-                             _load(pred)["bundle_sha256"])
-            self.assertTrue(row["archive_gated"])
+            self.assertEqual(row, pred_row)
+            self.assertEqual(
+                _load(out / "manifest.json")["provenance"]["retained_rows"],
+                {ARCHIVE_GATED: _load(pred)["bundle_sha256"]})
             self.assertEqual(covered["refreeze"]["predecessor_bundle_sha256"],
                              _load(pred)["bundle_sha256"])
             self.assertEqual(
@@ -382,15 +384,38 @@ class TestRetainedArchiveGatedRows(unittest.TestCase):
             self.assertEqual(code, 0,
                              [r for r in rows if r["status"] == "FAIL"])
 
-    def test_retained_tag_names_the_bundle_the_vector_was_rendered_at(self):
+    def test_a_tag_on_the_row_cannot_stand_in_for_the_predecessor(self):
         with tempfile.TemporaryDirectory() as raw:
             td = Path(raw)
-            pred, spec = self._predecessor(
+            pred, _ = self._predecessor(
                 td, mutate_row=lambda row: row.update(
-                    retained_from_bundle="0" * 64, archive_gated=True))
-            self._build(td, retain_from=pred, spec_path=spec)
-            row = _load(td / "out" / "manifest.json")["covered"]["cases"][0]
-            self.assertEqual(row["retained_from_bundle"], "0" * 64)
+                    retained_from_bundle="1" * 64))
+            with self.assertRaises(BuildFail):
+                self._build(td, retain_from=pred,
+                            spec_path=_spec_declaring(td, "1" * 64))
+
+    def test_retention_takes_the_vector_path_from_the_case_id(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, _ = self._predecessor(td)
+            manifest = _load(pred)
+            manifest["covered"]["vectors"][ARCHIVE_GATED]["file"] = \
+                "../escape.f32"
+            manifest["bundle_sha256"] = bundle_hash(manifest["covered"])
+            pred.write_text(json.dumps(manifest))
+            with self.assertRaises(BuildFail) as ctx:
+                self._build(td, retain_from=pred, spec_path=_spec_declaring(
+                    td, manifest["bundle_sha256"]))
+            self.assertIn("vector path", str(ctx.exception))
+
+    def test_a_refused_row_is_reported_by_verification(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            self._build(td)
+            code, rows = self._verify(td / "out", SPEC_PATH)
+            self.assertEqual(code, 2, rows)
+            self.assertEqual([(r["case"], r["status"]) for r in rows],
+                             [(ARCHIVE_GATED, "NOT_RUN")])
 
     def test_retention_is_refused_when_the_predecessor_inputs_differ(self):
         def drift(row):
@@ -604,16 +629,41 @@ class TestMutationCliSelection(unittest.TestCase):
             self.assertFalse(record["all_detected"])
 
 
-@unittest.skipUnless(CHALLENGE.is_file(),
-                     "challenge-results.json not committed")
 class TestChallengeRecord(unittest.TestCase):
+    """The release qualification gate: the published bundle carries an
+    evaluated challenge. A NOT_RUN record is evidence of a skip and fails."""
+
     def setUp(self):
         self.results = _load(CHALLENGE)
         self.manifest = _load(MANIFEST)
         self.spec = _load(SPEC_PATH)
-        self.refreeze = self.manifest["covered"].get("refreeze") or {}
-        self.challenge_not_run = \
-            self.refreeze.get("challenge_status") == "NOT_RUN"
+
+    def _assert_qualified(self, results: dict) -> None:
+        self.assertEqual(results["bundle_sha256"],
+                         self.manifest["bundle_sha256"])
+        challenge_ids = [e["id"] for e in
+                         self.spec["challenge_set"]["registry_cases"]]
+        by_id = {c["id"]: c for c in results["cases"]}
+        self.assertEqual(sorted(by_id), sorted(challenge_ids))
+        for case_id in challenge_ids:
+            row = by_id[case_id]
+            self.assertEqual(row["verdict"], "AGREE_EXACT",
+                             f"{case_id}: {row.get('detail', '')}")
+            self.assertEqual(row["model_pcm_sha256"],
+                             row["frozen_vector_sha256"], case_id)
+            self.assertTrue(row["oracle_pcm_sha256"], case_id)
+
+    def test_gate_accepts_evaluated_and_rejects_not_run(self):
+        rows = [{"id": e["id"], "verdict": "AGREE_EXACT",
+                 "model_pcm_sha256": "a", "frozen_vector_sha256": "a",
+                 "oracle_pcm_sha256": "a"}
+                for e in self.spec["challenge_set"]["registry_cases"]]
+        record = {"bundle_sha256": self.manifest["bundle_sha256"],
+                  "cases": rows}
+        self._assert_qualified(record)
+        rows[0]["verdict"] = "NOT_RUN"
+        with self.assertRaises(AssertionError):
+            self._assert_qualified(record)
 
     def test_bound_to_bundle_and_frozen_thresholds(self):
         self.assertEqual(self.results["bundle_sha256"],
@@ -629,49 +679,7 @@ class TestChallengeRecord(unittest.TestCase):
         self.assertIn("never", note)
 
     def test_every_preregistered_case_present_and_exact(self):
-        challenge_ids = [e["id"] for e in
-                         self.spec["challenge_set"]["registry_cases"]]
-        by_id = {c["id"]: c for c in self.results["cases"]}
-        self.assertEqual(sorted(by_id), sorted(challenge_ids))
-        if self.challenge_not_run:
-            self._assert_not_run_refreeze(by_id)
-            return
-        for case_id in challenge_ids:
-            row = by_id[case_id]
-            self.assertEqual(row["verdict"], "AGREE_EXACT",
-                             f"{case_id}: {row.get('detail', '')}")
-            self.assertEqual(row["model_pcm_sha256"],
-                             row["frozen_vector_sha256"], case_id)
-            self.assertTrue(row["oracle_pcm_sha256"], case_id)
-
-    def _assert_not_run_refreeze(self, by_id: dict) -> None:
-        """A re-freeze whose challenge could not run (DR-0016): no verdict
-        is claimed for this bundle. Every row is NOT_RUN with the oracle
-        diagnostic while its model render reproduces the frozen vector, and
-        the retained predecessor record chains each row byte-identically to
-        the AGREE_EXACT observation made at the predecessor bundle."""
-        retained_path = REPO / self.refreeze["retained_challenge_record"]
-        self.assertTrue(retained_path.is_file())
-        retained = _load(retained_path)
-        self.assertEqual(retained["bundle_sha256"],
-                         self.refreeze["predecessor_bundle_sha256"])
-        self.assertNotEqual(retained["bundle_sha256"],
-                            self.manifest["bundle_sha256"])
-        self.assertTrue((REPO / self.refreeze["record"]).is_file())
-        self.assertFalse(self.results["oracle"]["available"])
-        self.assertTrue(self.results["oracle"]["detail"])
-        prior = {c["id"]: c for c in retained["cases"]}
-        for case_id, row in by_id.items():
-            self.assertEqual((row["verdict"], row["status"]),
-                             ("NOT_RUN", "NOT_RUN"), case_id)
-            self.assertIn("pinned oracle binary unavailable",
-                          row.get("detail", ""), case_id)
-            self.assertEqual(row["model_pcm_sha256"],
-                             row["frozen_vector_sha256"], case_id)
-            self.assertNotIn("oracle_pcm_sha256", row, case_id)
-            self.assertEqual(prior[case_id]["verdict"], "AGREE_EXACT", case_id)
-            self.assertEqual(row["model_pcm_sha256"],
-                             prior[case_id]["oracle_pcm_sha256"], case_id)
+        self._assert_qualified(self.results)
 
     def test_summary_matches_rows(self):
         rows = self.results["cases"]
@@ -685,8 +693,6 @@ class TestChallengeRecord(unittest.TestCase):
             sum(1 for r in rows if r["verdict"] == "NOT_RUN"))
         self.assertEqual(summary["model_mismatch"], 0)
         self.assertEqual(summary["fail_bounded_findings"], 0)
-        if self.challenge_not_run:
-            self.assertEqual(summary["agree_exact"], 0)
 
 
 @unittest.skipUnless(CHALLENGE.is_file(),

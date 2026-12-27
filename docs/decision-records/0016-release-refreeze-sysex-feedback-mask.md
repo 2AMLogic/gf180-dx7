@@ -85,12 +85,12 @@
    | item | DR-0007 | DR-0016 |
    |---|---|---|
    | `src/gf180_dx7/sysex.py` | `4c373c7fb9ef5099fa20a7c1daf01685a85868c155c857a1271a0a8b1245ec4e` | `55907a02d7874e1591092ed7e156ba2adf8d5d1f4108b6be57f7f4f3337678e2` |
-   | `spec/release-vectors-v1.json` | `5848fbfd031521599ab001dec325d1a1d8b6bdb08102475a53a95ef26474230d` | `15611a795983fdc51069bb25f497e74ce834d9079336fa660426b76c6fd49f78` |
-   | bundle sha256 | `81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c` | `14b2ab797bc045061da03ad51ef97019340b256dd14a077cc3a46de606104c71` |
+   | `spec/release-vectors-v1.json` | `5848fbfd031521599ab001dec325d1a1d8b6bdb08102475a53a95ef26474230d` | `5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383` |
+   | bundle sha256 | `81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c` | `1e8922660a24100c96443c341c5539a625c5970a325e9344d1fe9d9f3f2eab31` |
 
    The nine `src/gf180_dx7/model/*.py` modules are byte-unchanged. The
    preregistration gains a `refreeze` record (decision record, predecessor
-   bundle, what changed, what was retained, the challenge status); the
+   bundle, what changed, what was retained); the
    builder copies it verbatim into the manifest's covered content, so it is
    under the bundle hash. Case selection, thresholds, exclusions, error
    budgets and the numeric-profile pointer are byte-identical to DR-0007.
@@ -100,13 +100,15 @@
    table is unchanged (`evidence/issue-342-feedback-mask/refreeze-vectors-byte-identity.txt`).
    48 rows were re-rendered through the new module bytes on the re-freeze
    host. The three archive-gated rows were **retained, not re-rendered**:
-   `tools/n08_build_release.py --retain-from <DR-0007 manifest>` carries a
-   row the archive cannot supply unchanged when the predecessor manifest is
-   intact, its row's inputs equal this tree's, and its vector bytes hash to
-   the recorded sha256; the row is tagged `retained_from_bundle` with the
-   bundle its vector was rendered at. The verifier still re-renders retained
-   rows wherever the archive is present and reports them NOT_RUN where it is
-   not. That these three renders are unchanged by the fix is an inference
+   `tools/n08_build_release.py --retain-from
+   reference/release/manifest-dr0007.json` carries a row the archive cannot
+   supply when that manifest is the declared predecessor bundle and intact,
+   the row's inputs equal this tree's, and its vector bytes hash to the
+   recorded sha256. The row is carried verbatim, so the bundle id is the same
+   as an archive-equipped build's; the retention is recorded in the uncovered
+   `provenance.retained_rows`. The verifier still re-renders these rows
+   wherever the archive is present and reports them NOT_RUN where it is not.
+   That these three renders are unchanged by the fix is an inference
    from Context 3 plus the 48 measured rows, not a measurement; it becomes a
    measurement on the first archive-equipped verification.
 
@@ -125,7 +127,7 @@
    chain is why the fix is believed not to move claim 2; it is a derivation,
    and the release says so. The challenge must be re-run on an
    oracle-equipped host against this bundle before claim 2 is stated for it
-   (#279's live step now targets bundle `14b2ab79…`).
+   (#279's live step now targets bundle `1e892266…`).
 
 5. **The mutation battery is re-run and bound to the new bundle.**
    `tools/n08_mutations.py` applied all five runtime mutations on the
@@ -134,38 +136,34 @@
    `voice_sum_order_swap`): 5/5 detected
    (`evidence/issue-342-feedback-mask/refreeze-mutations.txt`).
 
-6. **H-series conformance against this bundle: re-run where this host
-   could run it, STALE everywhere else.** The three capability stamps whose
-   covered inputs changed were re-stamped on the re-freeze host, each with
-   its required controls executed and detected:
-   - `rtl-exact` — the Icarus lane against the re-frozen vectors:
-     **23/23 graded cases PASS bit-exact** (85,952 samples checked: 19 dev
-     cases + `stress-sum16/burst/reset/patchcommit`); both mutant controls
-     detected at the recorded divergences (`H07_MUTATE_GLITCH` index 849,
-     golden 23300, actual 23316; `H07_MUTATE_SUM_ORDER` index 397, golden
-     2, actual 1024). The node stays **NOT_RUN**: 11 cases are never graded
-     in this lane (events past block 75), as in the committed record.
+6. **H-series conformance against this bundle is STALE or NOT_RUN.**
+   - `rtl-exact` — **STALE**. It was run at the earlier bundle id of this
+     change (`14b2ab79…`, same vector bytes: 23/23 graded Icarus cases PASS
+     bit-exact, both mutant controls detected; `stamp-rtl-exact.txt`). The
+     manifest is a covered input and has changed since, and the lane (about
+     34 minutes plus two controls) was not re-run. Four
+     `RtlExactCheckTests` in `tests/test_capabilities.py` fail until it is
+     re-stamped with `python3 tools/compile_capabilities.py --stamp
+     rtl-exact`.
    - `fixed-model` — verification 99 PASS / 3 guarded NOT_RUN / 0 FAILED,
      challenge exit 2 (oracle absent): **NOT_RUN**.
    - `oracle-identity` — oracle absent: **NOT_RUN**.
-   The four H07 stress goldens were re-rendered through the new module
-   bytes during that run and are byte-identical; `evidence/h07-core/stress/
-   manifest.json` now pins the DR-0016 model identity (its segment files
-   are unchanged). **Not re-run here, not claimed:** the H07 Verilator
-   battery (`evidence/h07-core/results-*.json`) and `cases.json`, which
-   still name the DR-0007 model identity and stay STALE. Since the vectors
-   are byte-identical, re-running them is expected to reproduce their
-   recorded results; an expectation is not a run. No evidence file was
-   re-pinned without a run behind it.
+   The four H07 stress goldens were re-rendered through the new module bytes
+   during the earlier `rtl-exact` run and are byte-identical;
+   `evidence/h07-core/stress/manifest.json` pins the DR-0016 model identity.
+   **Not re-run here, not claimed:** the H07 Verilator battery
+   (`evidence/h07-core/results-*.json`) and `cases.json`, which still name
+   the DR-0007 model identity and stay STALE.
 
-7. **Ratification gate.** This DR is *Proposed* by the builder. For the
-   first time the committed release carries a challenge record with no
-   `AGREE_EXACT` row, three of its rows were retained rather than
-   re-rendered, and `tests/test_n08_release.py::TestChallengeRecord` gained
-   a NOT_RUN state alongside its unchanged AGREE_EXACT assertions. Each of
-   those changes what "the frozen release" means repository-wide, so
-   **operator ratification is required before merge**; until then this PR
-   holds at judge approval. This is the mechanism DR-0011 and DR-0012 used.
+7. **Release qualification and ratification.** A NOT_RUN challenge does not
+   qualify a release. `tests/test_n08_release.py::TestChallengeRecord`
+   requires 21 evaluated `AGREE_EXACT` rows bound to the committed bundle, so
+   it **fails on this tree** and the change cannot merge until the challenge
+   has been run on an oracle-equipped host. The challenge status is not part
+   of the frozen identity, so committing that record does not change the
+   bundle id. The NOT_RUN record stays as the diagnostic. This DR is
+   *Proposed*; three rows were retained rather than re-rendered, and operator
+   ratification is required before merge (the DR-0011/DR-0012 mechanism).
 
 ## Consequences
 
@@ -173,12 +171,12 @@
   decoded voice with feedback 8–15 can no longer damage key sync on the way
   into a bank.
 - **Forbids:** (a) citing bundle `81bcc43c…` as the current release after
-  merge; (b) stating claim 2 for bundle `14b2ab79…` until the challenge is
+  merge; (b) stating claim 2 for bundle `1e892266…` until the challenge is
   re-run on an oracle-equipped host; (c) citing the H07 Verilator battery or
   any H-series result not named in Decision 6 as current against this
   bundle; (d) treating the 21/21 byte-identity chain as an oracle comparison.
 - **Requires:** an archive-equipped verification of `dev32-03/06/30` and an
-  oracle-equipped challenge run against `14b2ab79…`, both recorded, to
+  oracle-equipped challenge run against `1e892266…`, both recorded, to
   complete the re-freeze (#279). If either reports a FAIL or
   MODEL_MISMATCH, that is a bounded finding: record it, do not retune, do
   not swap cases, and escalate.
@@ -203,15 +201,16 @@ dispatch worker (python 3.12.3) at base revision `54f4161a`, 2026-12-27.
 | `sysex-before.txt` | the 5 new boundary cases against the unmodified codec: 17 failures, every one `SysexError not raised` (export succeeds) |
 | `sysex-after.txt` | the same suite with the fix: `Ran 37 tests … OK` |
 | `rerender-on-fixed-tree.txt` | fixed tree vs the DR-0007 manifest: 99 passed, 3 NOT_RUN (archive), 1 FAIL = the model-identity STALE rule; no re-render mismatch |
-| `refreeze-build.txt` | `n08_build_release.py --retain-from …`: 51 vectors, 3 retained, bundle `14b2ab79…` |
+| `refreeze-build.txt` | `n08_build_release.py --retain-from …`: 51 vectors, 3 retained, bundle `1e892266…` |
 | `refreeze-vectors-byte-identity.txt` | 51/51 vectors `diff -r` clean; manifest field comparison; 21/21 challenge chain |
 | `refreeze-mutations.txt` | 5/5 mutations detected, bound to the new bundle |
 | `refreeze-challenge.txt` | verification 99 PASS / 3 NOT_RUN / 0 FAIL; challenge 21 NOT_RUN, exit 2 |
 | `stamp-fixed-model-oracle-identity.txt` | the two cheap capability re-stamps on this tree: both NOT_RUN with fresh coverage (oracle absent) |
-| `stamp-rtl-exact.txt` | the `rtl-exact` capability re-stamp on this tree: 23/23 graded Icarus cases PASS bit-exact against the re-frozen vectors (85,952 samples), both mutant controls detected at the recorded divergences, node NOT_RUN (11 cases never graded in this lane) |
+| `stamp-rtl-exact.txt` | STALE: the `rtl-exact` run at the earlier bundle id `14b2ab79…`: 23/23 graded Icarus cases PASS bit-exact against the re-frozen vectors (85,952 samples), both mutant controls detected at the recorded divergences, node NOT_RUN (11 cases never graded in this lane) |
+| `release-gate.txt` | the N08 suite on this tree: one FAIL, the release gate on the NOT_RUN challenge |
 | `test-fast.txt` | the DR-0009 fast lane at this revision |
 
 Claim boundary: this record re-establishes claim-1 material (the vectors
-are the RTL oracle) byte-for-byte and shows the Icarus lane bit-exact
-against it; it leaves claim 2 unevaluated on the new bundle. It makes no
+are the RTL oracle) byte-for-byte and leaves the Icarus lane STALE
+on the new bundle id; it leaves claim 2 unevaluated on the new bundle. It makes no
 synthesis, fit, original-DX7 fidelity or musical claim.

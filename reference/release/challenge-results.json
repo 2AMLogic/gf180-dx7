@@ -1,10 +1,10 @@
 {
   "schema": "gf180-dx7.n08-challenge/1",
-  "bundle_sha256": "14b2ab797bc045061da03ad51ef97019340b256dd14a077cc3a46de606104c71",
+  "bundle_sha256": "1e8922660a24100c96443c341c5539a625c5970a325e9344d1fe9d9f3f2eab31",
   "thresholds_frozen_before_challenge": true,
   "thresholds_source": {
     "path": "spec/release-vectors-v1.json",
-    "sha256": "15611a795983fdc51069bb25f497e74ce834d9079336fa660426b76c6fd49f78"
+    "sha256": "5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383"
   },
   "protocol_note": "Thresholds and the challenge set were frozen in the preregistration (spec/release-vectors-v1.json) BEFORE any challenge render was inspected; this run evaluated the challenge at those frozen thresholds and records the verdicts unmodified. Thresholds were never tuned after inspection and never will be in place (issue #24 non-goals): a failure is a bounded finding, and any threshold change is a decision record plus a full re-freeze. The challenge runs happened at the frozen thresholds recorded in this bundle.",
   "oracle": {

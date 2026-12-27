@@ -151,9 +151,7 @@
     "predecessor_bundle_sha256": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
     "reason": "src/gf180_dx7/sysex.py changed: encode_bank validated feedback against 0x0F while the packed form and the decoder use three bits, so feedback 8-15 silently overwrote oscillator key sync on bank export. The change is encode-side only and no bundle case renders through it; every case the pinned archive lets a host re-render reproduces its DR-0007 vector byte-identically.",
     "unchanged": "Case selection, thresholds, exclusions, registry, numeric profile and dev32 bindings are the DR-0007 ones; the nine model/ modules are byte-unchanged.",
-    "archive_gated_rows": "dev32-03/06/30 are carried unchanged from the predecessor bundle (tagged retained_from_bundle) when the pinned archive is absent at the build; the verifier still re-renders them wherever it is present and reports them NOT_RUN where it is not.",
-    "challenge_status": "NOT_RUN",
-    "challenge_note": "The pinned oracle binary was unavailable on the re-freeze host. reference/release/challenge-results.json holds per-case NOT_RUN rows bound to this bundle (each row's model render reproduces its frozen vector); the DR-0007 record is retained verbatim as the retained_challenge_record, and no AGREE_EXACT verdict is claimed for this bundle until the challenge is re-run on an oracle-equipped host.",
+    "archive_gated_rows": "dev32-03/06/30 are re-rendered wherever the pinned archive is present; an archive-less build may carry them unchanged from the pinned predecessor bundle, which leaves the covered content identical and is recorded in the manifest provenance. The verifier reports them NOT_RUN where the archive is absent.",
     "retained_challenge_record": "reference/release/challenge-results-dr0007.json"
   },
 

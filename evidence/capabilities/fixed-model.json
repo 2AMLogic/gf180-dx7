@@ -8,8 +8,8 @@
   ],
   "check": "fixed-model-challenge-v1",
   "check_output": {
-    "sha256": "36bfa67566e76e84880f413b19a5b0b37ed36d4841c39a6a5ac32222d4f3fcb3",
-    "tail": "NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nn08_verify_release: PASS \u2014 bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED\nGUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)\nn08_challenge: NOT_RUN \u2014 oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first\n"
+    "sha256": "0e3080cbdcd61ce5fe1ecb5d03328dfcf25eaa3438a477e52c8a2c6df3e7334f",
+    "tail": "NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nn08_verify_release: PASS \u2014 bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/pr-400/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED\nGUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)\nn08_challenge: NOT_RUN \u2014 oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first\n"
   },
   "check_skip_reported": true,
   "controls": [
@@ -23,8 +23,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "1de6ecf0d697d79c3df1c8a42338798c31313705d18a2a67f513a8f2e0925826",
-        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.157s\n\nOK\n"
+        "sha256": "d8a654efe02190d0bf0abeca2bd2028f36c7cf315e0f22deb78edb1dbdf3b46d",
+        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.119s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 1
@@ -34,9 +34,9 @@
     "corpus/dev32.json": "ad0a30ac43801af3f86a466c5a8d498c7425d0ac2bfc813e512b480a81a7f3c0",
     "reference/manifest.json": "a7c1f7c293c125c5a6ab179c1aaad3d620e9406e92371f3d42488e29ad7b940a",
     "reference/oracle-identity.json": "e25e30fa895cd1afcf13359adf9d433b2bb3e0f457e1c2f0f1158811623322e1",
-    "reference/release/challenge-results.json": "da565ba9c0cb0e8b27a71b0be57bdad4ea2066136c9fd9aa035eca84520ea3ff",
-    "reference/release/manifest.json": "a56dc90553b75c476619d03e7d38bcf66cf83e7049ff42a7d32469ffe2a456e1",
-    "reference/release/mutation-results.json": "d88c972bdaa37448dcee9d4a5c5186990f9d81ebc041730e6ef957af75b006f9",
+    "reference/release/challenge-results.json": "d66ff89b5fb92113b8011255658ced8c1aafaaa51e97a940af08fa9ce77f7b77",
+    "reference/release/manifest.json": "016bb75d9e6d854fa6b20368a46a9a0895e630455d2cd6eb8191ba3b8af965a8",
+    "reference/release/mutation-results.json": "a813122886afb1a9389d1c2fb69cf86212838f9190ed43d1ca3e74470ff1d525",
     "reference/release/vectors/alg-05.f32": "1f10a8d14928e1fbf376313c90952acf693496d07ed2a639322c3a3d4121d48c",
     "reference/release/vectors/alg-16.f32": "62e74c023b58517d0d00527b5d2e155aefaaa3a00c853d45172a861162dd077c",
     "reference/release/vectors/alg-31.f32": "c7f863e31bcceb34c1e17ee2a174f28470c8fa7d593df305eab39f3c6d5e9eb3",
@@ -91,7 +91,7 @@
     "spec/capabilities-v1.json": "2c23121cd9212edab17a65c6a75f50b011cbbd52997d4fc32114d9dfcc17ae20",
     "spec/compatibility-registry-v1.json": "39c79f71618cf7ea32f231d990ce5d4671561b8fe6dc87a52673542c407e6693",
     "spec/numeric-profile-v1.json": "020b12e5ab484ee55835994443b1c10183d1a7525b4f80f5881b2ee50b1f2370",
-    "spec/release-vectors-v1.json": "15611a795983fdc51069bb25f497e74ce834d9079336fa660426b76c6fd49f78",
+    "spec/release-vectors-v1.json": "5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383",
     "src/gf180_dx7/__init__.py": "5da6bbd19a9693bac8665641be98e6fb71d659efaf98319628b514ca8d28ab78",
     "src/gf180_dx7/capabilities.py": "628d2eba0894638ffb6f3b8bbaf1c97be427051ebb683d76a9c8ab3fb81404f6",
     "src/gf180_dx7/compare.py": "adf6c0475a303fd5de68c31955488ed8038f6347551d1273fef625a03ed2b5d6",
@@ -107,16 +107,16 @@
     "tests/test_capabilities.py": "9cd5ae5eaaedfc515b362bc7a9b12268f742f4617ee42c8abcfbc6238aba2974",
     "tools/compile_capabilities.py": "b88853bd23ddf0ca08f6f598402313e5d7129951d3f09e745354dc99c0d246e4",
     "tools/n06_compare.py": "1312c33ebfd13b7aeb0a600ca33250a0ab947a37772be64a8e73d8ab528a88cc",
-    "tools/n08_build_release.py": "508f81ae898cb68182c5463675cefc3d46a91398a09949f549f295749617670b",
-    "tools/n08_challenge.py": "69e987b57795c8f4d480ad945612cb5c110123da7ea41cc78748a044ea78c623",
-    "tools/n08_verify_release.py": "7dfefd7a618a0595f5ee505978c260d596c751a9ff77920e734041e69bc8f752",
+    "tools/n08_build_release.py": "7ae938ba6a925b0410cdf13f7761ee7d9530434e04157d6ead04f0d3c1b4c577",
+    "tools/n08_challenge.py": "60e8cdc7914060e8bb32763d8343c784216ce76fb31a0edaada5ff8b96f7b2f7",
+    "tools/n08_verify_release.py": "030ad3b04acefa5ddfef75a26fc718ecc98bd963bd5af3217c09a85b93bf4860",
     "tools/registry_coverage.py": "1ffec3d675647922851787a009be23493fb2f74a703f8b198f6bc37c452a57eb",
     "tools/registry_smoke.py": "6759e6c2a5bd45d6672885d0c05a9fb74772cbe37e09d1562644a29b25eb2e2a",
     "tools/render_reference.py": "4320ad073fdf01c43f6343c9389cdfef3eb9814347e27c6edfc14900018c0a11"
   },
   "exit_code": 2,
   "node_id": "fixed-model",
-  "recorded_at": "2026-12-27T17:14:56Z",
+  "recorded_at": "2026-12-27T19:20:39Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "NOT_RUN",
   "schema": "gf180-dx7.capability-evidence/1"

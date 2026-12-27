@@ -114,7 +114,12 @@ def run_challenge(release_dir: Path, oracle_path: Path | None,
     with tempfile.TemporaryDirectory(prefix="n08-challenge-") as td:
         oracle = None
         oracle_state = {"available": True, "detail": None}
-        if oracle_path is not None:
+        if oracle_path is None:
+            if not record_not_run:
+                raise HarnessNotRun("no oracle path given")
+            oracle_state = {"available": False,
+                            "detail": "no oracle path given"}
+        else:
             identity = load_identity(REPO / "reference" /
                                      "oracle-identity.json")
             try:

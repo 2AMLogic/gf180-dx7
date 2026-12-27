@@ -1664,17 +1664,17 @@
   },
   {
    "path": "spec/release-vectors-v1.json",
-   "sha256": "15611a795983fdc51069bb25f497e74ce834d9079336fa660426b76c6fd49f78",
+   "sha256": "5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383",
    "reason": "N08 preregistration (issue #24): dev/challenge selection, frozen thresholds, and binding hashes, frozen before any challenge render was inspected"
   },
   {
    "path": "tools/n08_build_release.py",
-   "sha256": "508f81ae898cb68182c5463675cefc3d46a91398a09949f549f295749617670b",
+   "sha256": "7ae938ba6a925b0410cdf13f7761ee7d9530434e04157d6ead04f0d3c1b4c577",
    "reason": "locally authored N08 bundle builder (issue #24): deterministic vector+manifest build enforcing the preregistration binding (refuses on drift); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
   },
   {
    "path": "tools/n08_verify_release.py",
-   "sha256": "7dfefd7a618a0595f5ee505978c260d596c751a9ff77920e734041e69bc8f752",
+   "sha256": "030ad3b04acefa5ddfef75a26fc718ecc98bd963bd5af3217c09a85b93bf4860",
    "reason": "locally authored N08 release verifier (issue #24): bundle hash, vector/model-identity/STALE checks, and the re-render gate H-series RTL conformance runs against; re-pinned after the issue #274 revision (report printing factored into print_report, which emits the GUARDED_SKIP token exactly when a row reported NOT_RUN)"
   },
   {
@@ -1684,12 +1684,12 @@
   },
   {
    "path": "tools/n08_challenge.py",
-   "sha256": "69e987b57795c8f4d480ad945612cb5c110123da7ea41cc78748a044ea78c623",
+   "sha256": "60e8cdc7914060e8bb32763d8343c784216ce76fb31a0edaada5ff8b96f7b2f7",
    "reason": "locally authored N08 challenge runner (issue #24): renders the preregistered challenge set and compares vs the pinned oracle at the frozen thresholds; re-pinned after the issue #274 revision (--verify-release composition for the fixed-model check, GUARDED_SKIP emission on actual NOT_RUN rows, --results parent auto-created)"
   },
   {
    "path": "tests/test_n08_release.py",
-   "sha256": "77207eef76c9327b0af6f55562d4b080fc1782ae9d0e2ca94d0557e09ed45e38",
+   "sha256": "fc3b226bb708c7f8571dc348f487b576efab6dd42df6af4b8d9076ddc7849d99",
    "reason": "locally authored N08 test suite (issue #24): determinism, committed-bundle integrity, tamper/STALE negative controls, live mutation controls, challenge/mutation record validation; re-pinned for issue #351 (battery CLI selector regressions: rejected unknown and empty --mutations selections write no report and leave a prior valid report untouched; known-only control, omitted-selector whole battery, and not-detected verdict agreement cases)"
   },
   {
@@ -1699,32 +1699,32 @@
   },
   {
    "path": "docs/N08-RELEASE.md",
-   "sha256": "ae29615f284841a79d2e7c699fc59baaf8a09485dac07e395dd10b2eb3eaca9d",
+   "sha256": "438297d53bd5e54c05215467ee1785a12968f6c2eadc9ac5e9cc25d69646be0f",
    "reason": "locally authored N08 release notes (issue #24): contents, verification commands, mutation coverage, challenge results, bounded findings and exclusions"
   },
   {
    "path": "reference/release/manifest.json",
-   "sha256": "a56dc90553b75c476619d03e7d38bcf66cf83e7049ff42a7d32469ffe2a456e1",
+   "sha256": "016bb75d9e6d854fa6b20368a46a9a0895e630455d2cd6eb8191ba3b8af965a8",
    "reason": "committed N08 release manifest (issue #24): per-case vector shas + block-level event traces, model identity, arithmetic-profile pointer, frozen thresholds, derived error budgets, bundle hash"
   },
   {
    "path": "reference/release/challenge-results.json",
-   "sha256": "da565ba9c0cb0e8b27a71b0be57bdad4ea2066136c9fd9aa035eca84520ea3ff",
+   "sha256": "d66ff89b5fb92113b8011255658ced8c1aafaaa51e97a940af08fa9ce77f7b77",
    "reason": "committed N08 challenge record (issue #24): 21/21 preregistered challenge cases AGREE_EXACT at the frozen thresholds, bound to the bundle hash"
   },
   {
    "path": "reference/release/mutation-results.json",
-   "sha256": "d88c972bdaa37448dcee9d4a5c5186990f9d81ebc041730e6ef957af75b006f9",
+   "sha256": "a813122886afb1a9389d1c2fb69cf86212838f9190ed43d1ca3e74470ff1d525",
    "reason": "committed N08 mutation results (issue #24): 5/5 mutations detected by the release verification, bound to the bundle hash"
   },
   {
    "path": "docs/CONTRACT-CORE-v1.md",
-   "sha256": "028bcee55fa7f13ed03f90661a025b2ce1644d590f2893e43797edd96b49c3c6",
+   "sha256": "e45c0bce4c0226c01f56fd68698c4163222982118599cc14ec9a3a5ee3bbae2c",
    "reason": "locally authored H03 core interface/schedule contract (issue #25): worst-case per-frame budget, storage port schedule, interface terms citing D00 DEC ids, RTL module boundaries with N08 conformance subsets, STALE rules; re-pinned for issues #78 and #118 (I2S TX as-built geometry and stale-comment cross-link); amended under DR-0015 (issue #339): arbitrary-phase 85/169 SPI completion bounds, 168-entry EVQ carry-over and mid-pop replenishment (98/194 raw-wire strikes plus one CC123 at the design point, planning FAIL at both clocks; 16/16/16 regression and supplied-host pricing separated), and section 6 STALE/NO_VERDICT/NOT_RUN dispositions; no upstream bytes"
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "b445af4b131c020c67b10ca4f0f2acfce95a0760db25c1b59995535b6dc5b7c2",
+   "sha256": "6374afd53a99334e1d26a60af42b4b1c648b5e40d37cf5650ea766be0dcc673f",
    "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {

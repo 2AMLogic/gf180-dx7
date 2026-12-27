@@ -29,7 +29,7 @@ and refuses to build on any drift (STALE -> re-freeze with a decision
 record). --only builds a subset bundle (determinism testing); it must be a
 subset of the preregistration. Archive-gated dev32 rows the pinned archive
 cannot re-render are guarded NOT_RUN, or --retain-from <predecessor
-manifest.json> carries them unchanged (tagged retained_from_bundle) when
+manifest.json> carries them unchanged (listed in provenance.retained_rows) when
 their inputs are the frozen ones; a `refreeze` record in the
 preregistration is copied verbatim into the manifest's covered content.
 
@@ -340,18 +340,17 @@ def load_spec() -> dict:
 def _retain_row(row: dict, source: CaseSource,
                 retain: tuple[dict, Path] | None, out_dir: Path,
                 spec: dict) -> tuple[dict | None, str | None]:
-    """Carry an archive-gated case forward from a predecessor bundle.
+    """Carry an archive-gated case forward from the pinned predecessor.
 
-    Returns ({record, vector}, None) when the case is carried, or
-    (None, reason) when retention is refused and the row must stay guarded
-    NOT_RUN. Retention needs a complete predecessor row whose inputs
-    (events, render seconds, patch identity) equal this tree's, and whose
-    vector bytes are present with the recorded sha256; a retained row keeps
-    its frozen record verbatim, tagged retained_from_bundle with the bundle
-    its vector was rendered at (an already-retained row keeps that tag).
-    When the preregistration's refreeze record declares a predecessor, the
-    manifest named by --retain-from must be that bundle or carry rows
-    already tagged with it.
+    Returns ({record, vector, predecessor}, None) when the case is carried,
+    or (None, reason) when retention is refused and the row must stay guarded
+    NOT_RUN. The manifest named by --retain-from must be the bundle the
+    preregistration's refreeze record declares (its bundle hash covers the
+    rows, traces and vector hashes), its row's inputs (events, render
+    seconds, patch identity) must equal this tree's, and the vector bytes
+    must be present with the recorded sha256. The record is carried verbatim,
+    so the covered content equals an archive-equipped build's; that it was
+    retained is build provenance, outside the bundle hash.
     """
     if retain is None:
         return None, "no predecessor bundle named (--retain-from)"
@@ -379,33 +378,34 @@ def _retain_row(row: dict, source: CaseSource,
         if pred_row.get(key) != want:
             return None, (f"predecessor row for {case_id} has a different "
                           f"{key}: inputs are not the frozen ones")
-    origin_bundle = pred_row.get("retained_from_bundle",
-                                 pred_manifest["bundle_sha256"])
     declared = (spec.get("refreeze") or {}).get("predecessor_bundle_sha256")
-    if declared and declared not in (pred_manifest["bundle_sha256"],
-                                     origin_bundle):
+    predecessor = pred_manifest["bundle_sha256"]
+    if predecessor != declared:
         raise BuildFail(
-            f"--retain-from names bundle "
-            f"{str(pred_manifest['bundle_sha256'])[:12]}, not the "
-            f"predecessor {declared[:12]} declared by the refreeze record")
+            f"--retain-from names bundle {str(predecessor)[:12]}, not the "
+            f"predecessor {str(declared)[:12]} declared by the refreeze "
+            "record")
     vector = pred_manifest["covered"]["vectors"].get(case_id)
     if vector is None or vector["sha256"] != pred_row["expected_pcm_sha256"]:
         raise BuildFail(
             f"predecessor vector record for {case_id} disagrees with its "
             "case row")
-    dest = out_dir / vector["file"]
+    vec_rel = f"vectors/{case_id}.f32"
+    if vector["file"] != vec_rel:
+        raise BuildFail(
+            f"predecessor vector path for {case_id} is {vector['file']!r}, "
+            f"expected {vec_rel!r}")
+    dest = out_dir / vec_rel
     if not (dest.is_file() and sha256_file(dest) == vector["sha256"]):
-        origin = pred_dir / vector["file"]
+        origin = pred_dir / vec_rel
         if not (origin.is_file() and sha256_file(origin) == vector["sha256"]):
             raise BuildFail(
                 f"retained vector {vector['file']} for {case_id} is missing "
                 "or does not hash to the predecessor's recorded sha256")
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(origin, dest)
-    record = dict(pred_row)
-    record["retained_from_bundle"] = origin_bundle
-    record["archive_gated"] = True
-    return {"record": record, "vector": vector}, None
+    return {"record": dict(pred_row), "vector": vector,
+            "predecessor": predecessor}, None
 
 
 def build_bundle(out_dir: Path, *, only: list[str] | None = None,
@@ -416,7 +416,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
 
     Archive-gated rows the pinned archive cannot re-render are guarded
     NOT_RUN unless a predecessor manifest is named (retain_from), in which
-    case they are carried unchanged and tagged (see _retain_row)."""
+    case they are carried unchanged (see _retain_row)."""
     spec = load_spec()
     source = CaseSource()
     selection = spec_selection(spec)
@@ -451,7 +451,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
 
     cases: list[dict] = []
     vectors: dict[str, dict] = {}
-    n_retained = 0
+    retained: dict[str, str] = {}
     for case_id, origin, dev32_index in selection:
         row: dict = {
             "id": case_id,
@@ -479,7 +479,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
                                 "sha256": vector["sha256"],
                                 "samples": vector["samples"],
                                 "bytes": vector["bytes"]}
-            n_retained += 1
+            retained[case_id] = carried["predecessor"]
             continue
         comparable, why = oracle_comparability(case_id, origin, rendered)
         pcm = rendered["pcm"]
@@ -566,6 +566,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
             "builder": "tools/n08_build_release.py",
             "builder_sha256": sha256_file(Path(__file__).resolve()),
             "python": platform.python_version(),
+            "retained_rows": retained,
             "note": "provenance is NOT covered by the bundle hash; the "
                     "covered content above is the frozen identity",
         },
@@ -576,7 +577,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
         "out_dir": out_dir,
         "n_cases": sum(1 for c in cases if c.get("status") != "NOT_RUN"),
         "n_not_run": sum(1 for c in cases if c.get("status") == "NOT_RUN"),
-        "n_retained": sum(1 for c in cases if "retained_from_bundle" in c),
+        "n_retained": len(retained),
         "n_dev": sum(1 for c in cases if c.get("set") == "dev"),
         "n_challenge": sum(1 for c in cases if c.get("set") == "challenge"),
         "bundle_sha256": manifest["bundle_sha256"],
@@ -624,7 +625,7 @@ def main(argv=None) -> int:
     parser.add_argument("--retain-from", type=Path, default=None,
                         help="predecessor manifest.json: carry the "
                              "archive-gated rows the pinned archive cannot "
-                             "re-render, tagged retained_from_bundle")
+                             "re-render (listed in provenance)")
     args = parser.parse_args(argv)
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     try:

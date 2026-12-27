@@ -54,8 +54,8 @@ registered in `src/gf180_dx7/capabilities.py`. As of #274–#276 the three
 evidence nodes behind "golden functionality locked" are registered and
 stamped with local verdicts that stay BLOCKED on that chain: `fixed-model`
 NOT_RUN (oracle absent), `rtl-core` PASS (four module benches), `rtl-exact`
-NOT_RUN (23 windows bit-exact, 11 dev cases ungraded in the Icarus lane —
-a partial run is never a pass).
+STALE at the DR-0016 bundle until re-stamped (its last run is not current;
+a stale run is never a pass).
 
 **Governing decision.** DR-0013 (fidelity first, area second): the 16-note
 core stays the reference design, and H10's place, CTS and route rows wait

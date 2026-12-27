@@ -27,7 +27,7 @@
     },
     "spec": {
       "path": "spec/release-vectors-v1.json",
-      "sha256": "15611a795983fdc51069bb25f497e74ce834d9079336fa660426b76c6fd49f78"
+      "sha256": "5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383"
     },
     "thresholds": {
       "vector_conformance": {
@@ -1911,9 +1911,7 @@
             "velocity": 30,
             "patch_index": 0
           }
-        ],
-        "retained_from_bundle": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
-        "archive_gated": true
+        ]
       },
       {
         "id": "dev32-06",
@@ -1976,9 +1974,7 @@
             "velocity": 30,
             "patch_index": 0
           }
-        ],
-        "retained_from_bundle": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
-        "archive_gated": true
+        ]
       },
       {
         "id": "dev32-30",
@@ -2041,9 +2037,7 @@
             "velocity": 30,
             "patch_index": 0
           }
-        ],
-        "retained_from_bundle": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
-        "archive_gated": true
+        ]
       },
       {
         "id": "alg-05",
@@ -3242,18 +3236,21 @@
       "predecessor_bundle_sha256": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
       "reason": "src/gf180_dx7/sysex.py changed: encode_bank validated feedback against 0x0F while the packed form and the decoder use three bits, so feedback 8-15 silently overwrote oscillator key sync on bank export. The change is encode-side only and no bundle case renders through it; every case the pinned archive lets a host re-render reproduces its DR-0007 vector byte-identically.",
       "unchanged": "Case selection, thresholds, exclusions, registry, numeric profile and dev32 bindings are the DR-0007 ones; the nine model/ modules are byte-unchanged.",
-      "archive_gated_rows": "dev32-03/06/30 are carried unchanged from the predecessor bundle (tagged retained_from_bundle) when the pinned archive is absent at the build; the verifier still re-renders them wherever it is present and reports them NOT_RUN where it is not.",
-      "challenge_status": "NOT_RUN",
-      "challenge_note": "The pinned oracle binary was unavailable on the re-freeze host. reference/release/challenge-results.json holds per-case NOT_RUN rows bound to this bundle (each row's model render reproduces its frozen vector); the DR-0007 record is retained verbatim as the retained_challenge_record, and no AGREE_EXACT verdict is claimed for this bundle until the challenge is re-run on an oracle-equipped host.",
+      "archive_gated_rows": "dev32-03/06/30 are re-rendered wherever the pinned archive is present; an archive-less build may carry them unchanged from the pinned predecessor bundle, which leaves the covered content identical and is recorded in the manifest provenance. The verifier reports them NOT_RUN where the archive is absent.",
       "retained_challenge_record": "reference/release/challenge-results-dr0007.json"
     }
   },
-  "bundle_sha256": "14b2ab797bc045061da03ad51ef97019340b256dd14a077cc3a46de606104c71",
+  "bundle_sha256": "1e8922660a24100c96443c341c5539a625c5970a325e9344d1fe9d9f3f2eab31",
   "provenance": {
-    "built_at_commit": "54f4161aa4c42f0b568ace94266efacb5c38ed78",
+    "built_at_commit": "b8f436f1db96dbc001b357202e5015db3519dfb5",
     "builder": "tools/n08_build_release.py",
-    "builder_sha256": "508f81ae898cb68182c5463675cefc3d46a91398a09949f549f295749617670b",
+    "builder_sha256": "7ae938ba6a925b0410cdf13f7761ee7d9530434e04157d6ead04f0d3c1b4c577",
     "python": "3.12.3",
+    "retained_rows": {
+      "dev32-03": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
+      "dev32-06": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
+      "dev32-30": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c"
+    },
     "note": "provenance is NOT covered by the bundle hash; the covered content above is the frozen identity"
   }
 }

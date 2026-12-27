@@ -553,7 +553,7 @@
     "dec_ids": ["DEC-006", "DEC-010", "DEC-014", "DEC-015", "DEC-016", "DEC-017", "DEC-018", "DEC-023"],
     "rtl_conformance": {
       "commit_boundary": "PASS (DR-0016, #350; evidence/h03-event-admission/results.json commit_boundary_exercised_24m576). 13 Verilator 5.050 probes at 24.576 MHz: no accepted same-frame arrival is applied in its own frame (frame 4 of carry_replenish_337 spends exactly its 168-entry commit set; the former 194 = 168 + 26 early pops is gone), and four tick_edge cases (completion one clock before / on / one clock after frame_tick, and during the drain of a full set) show the first differing compute sample against a control core at sample 0 of the following frame. Negative control -DH03_MUTATE_DRAIN_UNTIL_EMPTY fails the boundary assertion.",
-      "overflow_policy": "PASS (DR-0016, #350; evidence/h08-pin/runs/inj-ovf, inj-ovf-combined). A set OVERFLOW reads 1 once and 0 on the next status response without pad reset; a second drop reads 1 again; a rejected write retried by the host is applied exactly once; a drop coincident with (or during) the consuming status read survives it and reads 1 in the next response; pad reset and FRESH re-arm are independent. Negative control -DH08_MUTATE_OVF_RESET_ONLY fails the clear-on-read assertion."
+      "overflow_policy": "PASS (DR-0016, #350; evidence/h08-pin/runs/inj-ovf, inj-ovf-combined). A 40-clock F=0 poll returns and preserves a set OVERFLOW; the next 32-clock status read returns 1 and the following read returns 0 without pad reset; a second drop reads 1 again; a rejected write retried by the host is applied exactly once; a drop coincident with (or during) the consuming status read survives it and reads 1 in the next response; pad reset and FRESH re-arm are independent. Negative control -DH08_MUTATE_OVF_RESET_ONLY fails the clear-on-read assertion."
     },
     "status_read_definition": "exactly 32 SCK rising edges with F=0 since CS assertion or the last complete 48-bit word; CS release acknowledges the shifted status -- 48-bit write transactions never consume OVERFLOW. Under the as-built F-STA-1 snapshot-at-transaction-end, the word a read returns was captured at the previous transaction end, so a drop during the consuming transaction itself is not in that word and is kept set for the next response"
   },
@@ -741,6 +741,17 @@
       "24m576_overflow_clear_on_read": "PASS",
       "24m576_probes_exercised": 13
     },
+    "h07_conformance": {
+      "report": "evidence/h07-core/results-dr0012-p2.json",
+      "report_rtl_sha256": "45696e3e7f6c9362b7774f99b4ccd14f03363a8dba408d423891ff157a0ec46e",
+      "current_rtl_sha256": "acf31d1430bd0b22e85d374ed7d99c5562d8a2000e102d49deef77a75418cdef",
+      "status": "STALE"
+    },
+    "rtl_exact_stale_stamp": {
+      "rtl_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+      "stamp_sha256": "4885294e5ee0e899184a6c1a8954d138e4cac367893aea31855a67ee1949decf",
+      "status": "STALE"
+    },
     "stale_evidence": [
       {
         "id": "h07_schedule_and_burst",
@@ -751,18 +762,17 @@
           "evidence/h07-core/stress/manifest.json"
         ],
         "status": "STALE",
-        "scope": "STALE as worst-frame H03 schedule-completeness and burst-bound evidence (H07 stress-burst exercises 167 host-encoded writes under the superseded 168 whole-period bound, not 169 arbitrary-phase completions or 194 raw-wire EA_NOTEON strikes); RTL-vs-frozen-model PCM bit-exactness on H07's 34 vectors is unaffected"
+        "scope": "STALE as worst-frame H03 schedule-completeness and burst-bound evidence (H07 stress-burst exercises 167 host-encoded writes under the superseded 168 whole-period bound, not 169 arbitrary-phase completions or 194 raw-wire EA_NOTEON strikes); the DR-0012 PCM agreement is evidence for that source pin"
       },
       {
         "id": "h08_pin_burst_bound",
         "artifacts": ["docs/H08-PIN.md", "tests/test_h08.py"],
         "status": "STALE",
-        "scope": "STALE where citing H03 section 4.2's 168-period bound as impossible-to-overflow across compliant SPI bursts (a 169th SEC=0 write into an unpopped 168-entry evq sets sticky OVERFLOW at the evq stage); pin-vs-flat equivalence on the 11 committed vectors and corrupted-frame controls stand on unchanged RTL bytes"
+        "scope": "STALE where citing H03 section 4.2's 168-period bound as impossible-to-overflow across compliant SPI bursts (a 169th SEC=0 write into an unpopped 168-entry evq sets sticky OVERFLOW at the evq stage); the historical pin-vs-flat and corrupted-frame runs establish results on their recorded source pin"
       },
       {
         "id": "core_refreeze_f33cecbd_evidence",
         "artifacts": [
-          "evidence/capabilities/rtl-exact.json",
           "evidence/h10-gf180/bundle.json",
           "docs/H10-GF180-FEASIBILITY.md",
           "evidence/h07-core/synth_report.json",

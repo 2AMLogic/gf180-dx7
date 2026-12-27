@@ -380,14 +380,14 @@
         "Budgets are never inferred from RTL or reference self-agreement"
       ],
       "id": "fixed-model",
-      "local_state": "STALE",
+      "local_state": "NOT_RUN",
       "prereqs": [
         "comparator",
         "numeric-profile",
         "traces"
       ],
       "reasons": [
-        "covered bytes changed: tests/test_capabilities.py",
+        "recorded check did not run (exit_code=2)",
         "prerequisite not demonstrated: comparator=BLOCKED, numeric-profile=BLOCKED, traces=BLOCKED"
       ],
       "required_negative_controls": [
@@ -461,7 +461,7 @@
       "claim": "Integrated RTL is sample-exact (bit-exact) with the frozen integer model end to end at 48 kHz (plan section 7).",
       "covered_inputs": [
         "corpus/dev32.json",
-        "docs/decision-records/0012-exp-term-width-core-refreeze.md",
+        "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
         "evidence/h07-core/stress/manifest.json",
         "evidence/h07-core/stress/stress-burst.seg0.i32",
         "evidence/h07-core/stress/stress-patchcommit.seg0.i32",
@@ -529,7 +529,7 @@
         "rtl-core"
       ],
       "reasons": [
-        "covered bytes changed: docs/decision-records/0012-exp-term-width-core-refreeze.md, evidence/t1-functional/report.json, rtl/dx7_core.v, tools/functional_verification.py, tools/fv_cocotb_dx7_core.py, tools/h07_compare.py",
+        "covered input set changed: docs/decision-records/0012-exp-term-width-core-refreeze.md, docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
         "prerequisite not demonstrated: rtl-core=BLOCKED"
       ],
       "required_negative_controls": [

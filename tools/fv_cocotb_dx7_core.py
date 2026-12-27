@@ -8,7 +8,7 @@ is re-derived here: vectors, golden integers and the compare are the H07
 harness's own.
 
 The cocotb-attached simulation is only the harness anchor (hdl_toplevel
-dx7_core, the DR-0012 pin).  The verdict comes from the vvp playback of
+dx7_core, the DR-0016 pin).  The verdict comes from the vvp playback of
 tb_dx7_core, which instantiates that same core from the same pinned files;
 tb_dx7_core takes its stimulus through plusargs the cocotb Runner does not
 pass, so the playback is a vvp subprocess of the same Icarus.

@@ -67,7 +67,7 @@ from sha256_helpers import sha256_file  # noqa: E402
 EVID = REPO / "evidence" / "t1-functional"
 REQUEST = EVID / "request.json"
 REPORT = EVID / "report.json"
-CORE_DECISION = REPO / "docs" / "decision-records" / "0012-exp-term-width-core-refreeze.md"
+CORE_DECISION = REPO / "docs" / "decision-records" / "0016-next-frame-commits-and-clear-on-read-overflow.md"
 RTL_PIN = ["rtl/dx7_core.v", "rtl/env_unit.v", "rtl/alg_router.v"]
 RTL_ALL = RTL_PIN + ["rtl/tb_dx7_core.v"]
 # Icarus plays ~2.4 s of wall clock per simulated 64-sample frame, and the
@@ -148,9 +148,6 @@ def rtl_hashes(root: Path = REPO) -> dict:
 
 def core_pin(text: str) -> dict:
     """The DR-0016 pin table: rtl path -> sha256."""
-    # DR-0012 retains the historical freeze. Only its current-pin table
-    # supplies the baseline for subsequent requalification runs.
-    text = text.split("## Current functional-verification pin")[-1]
     return {path: digest for path, digest in re.findall(r"\|\s*`(rtl/[a-z0-9_]+\.v)`\s*\|\s*`([0-9a-f]{64})`",
                            text) if path in RTL_PIN}
 

@@ -6,7 +6,11 @@ RTL: `rtl/dx7_core.v` · Bench: `rtl/tb_dx7_core.v` · Conformance:
 `tools/h07_compare.py` · Synthesis: `tools/h07_synth.py` · Tests:
 `tests/test_h07.py`
 
-**Claim advanced (met on the pre-synthesis RTL, evidence committed):** the
+> **DR-0016.** Full H07 agreement and mapped-area evidence
+> are STALE for the `72a46628…` core. The current-pin H07 stress report
+> records four PASS cases.
+
+**Historical claim on the pre-synthesis RTL:** the
 complete 16-note RTL core emits the full PCM stream BIT-EXACT against the
 frozen N08 release vectors (30-case dev set) and the frozen integer model
 (preregistered stress set) at the H03-defined latency, with OVERRUN and
@@ -283,11 +287,14 @@ non-dyadic golden value.
 ### Committed evidence and run protocol
 
 * `evidence/h07-core/results-dr0012-p1.json` / `results-dr0012-p2.json` —
-  the two clean 34-case Verilator runs on the **current** frozen core
-  (DR-0012, issue #98; p2 embeds p1's per-case hashes as
-  `determinism_run2`). `tests/test_h07.py::TestConformanceEvidence` reads
-  the newest of these and fails if its `rtl_sha256` is not the current
-  three-file fingerprint.
+  the two clean 34-case Verilator runs on the DR-0012 pin (issue #98;
+  p2 embeds p1's per-case hashes as `determinism_run2`). Their agreement
+  is **STALE** for the DR-0016 core. The core contract names the report,
+  its measured RTL fingerprint and the exact current fingerprint.
+  `tests/test_h07.py::TestConformanceEvidence` requires all 34 case IDs,
+  exact repeatability and a truthful freshness verdict. Another core
+  revision requires a new evidence disposition. To claim current H07
+  conformance, run the full suite twice and bind the current report.
 * `evidence/h07-core/results-verilog-accept.json` — the same battery on the
   superseded DR-0011 pin (tag `verilog-accept`) with `determinism_run2`
   embedded, kept as the historical record;

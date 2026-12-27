@@ -1,11 +1,6 @@
 {
  "verdicts": [
   {
-   "name": "case:dir-base",
-   "status": "NOT_RUN",
-   "detail": "omitted from --cases"
-  },
-  {
    "name": "case:alg4-fb0",
    "status": "NOT_RUN",
    "detail": "omitted from --cases"
@@ -56,6 +51,11 @@
    "detail": "omitted from --cases"
   },
   {
+   "name": "case:dir-base",
+   "status": "PASS",
+   "detail": "pin==flat byte-exact (72319 samples); committed golden identical"
+  },
+  {
    "name": "inj:trunc47",
    "status": "NOT_RUN",
    "detail": "not re-run on core 72a466283a96 in this refresh; committed f33cecbd evidence retained (['identical', 289276])"
@@ -99,24 +99,6 @@
   "version": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20261222"
  },
  "runs": {
-  "dir-base": {
-   "pin_vs_flat": [
-    "identical",
-    289276
-   ],
-   "pin_vs_committed_golden": [
-    "identical",
-    289276
-   ],
-   "pin_samples": "72319",
-   "flat_samples": "72319",
-   "pin_overrun": "0",
-   "pin_overflow": "0",
-   "pin_qread_last": "0xd7100025",
-   "refreshed_on_current_core": false,
-   "core_sha256": "ef3863e341c5034e1f6e782779fc6f28c38cd49f56ecd61b69e65faa34a032dd",
-   "note": "Historical measurements retained. Case omitted from this run."
-  },
   "alg4-fb0": {
    "flat_samples": "72319",
    "pin_overflow": "0",
@@ -287,6 +269,23 @@
    "refreshed_on_current_core": false,
    "note": "Historical measurements retained. Case omitted from this run."
   },
+  "dir-base": {
+   "pin_vs_flat": [
+    "identical",
+    289276
+   ],
+   "pin_vs_committed_golden": [
+    "identical",
+    289276
+   ],
+   "pin_samples": "72319",
+   "flat_samples": "72319",
+   "pin_overrun": "0",
+   "pin_overflow": "0",
+   "pin_qread_last": "0xd7100025",
+   "refreshed_on_current_core": true,
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca"
+  },
   "inj-trunc47": {
    "frc_ctrl": 48,
    "frc_trunc": 48,
@@ -343,6 +342,9 @@
     "0xd7110000"
    ],
    "ureads": [],
+   "qextended": [
+    "40 0xd7120001"
+   ],
    "kinjects": [
     "4"
    ],
@@ -536,8 +538,10 @@
     "ovfrej 00 00006464 168 1",
     "snap 0xd7120001 1 1 0 0 47 1 17520",
     "snap 0xd7120001 1 1 0 0 32 1 17654",
-    "snap 0xd7100001 1 0 1 0 32 1 17786",
-    "snap 0xd7100001 0 0 1 0 32 1 17918",
+    "qextended 40 0xd7120001",
+    "snap 0xd7120001 1 1 0 0 40 1 17818",
+    "snap 0xd7100001 1 0 1 0 32 1 17950",
+    "snap 0xd7100001 0 0 1 0 32 1 18082",
     "evpop 10 00000001 2",
     "evpop 10 00000001 2",
     "evpop 10 00000001 2",

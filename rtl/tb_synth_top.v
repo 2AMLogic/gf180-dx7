@@ -53,9 +53,9 @@
 //  R <n>                             wait n wire frames (lrclk periods)
 //  W [n]                             run until the dump grows by n samples
 //                                    (or reaches +expect), +1 flush frame
-//  Q                                 32-bit status READ (MISO); meta line
-//                                    "qread 0x<8hex>"; header 0xD71x is
-//                                    asserted in-bench
+//  Q [clocks]                        shift out the first 32 MISO bits; with
+//                                    32 clocks (default): "qread 0x<8hex>".
+//                                    With 33–47: "qextended <clocks> 0x<8hex>".
 //  X <sec:1hex> <addr:2hex> <data:8hex> <nbits:dec>
 //                                    SPI transmit of only <nbits> bits of an
 //                                    F=1 frame (truncation injection); CS
@@ -78,8 +78,8 @@
 //                                    end); meta "uread 0x<8hex>"
 //  K                                 arm ONE coincident-drop injection: at
 //                                    the transaction-end cycle of the NEXT
-//                                    status read (cs_fall with >= 32 clocks
-//                                    and no frame), force the DUT's skid-stage
+//                                    status read (cs_fall with exactly 32 F=0
+//                                    clocks since the last frame), force the DUT's skid-stage
 //                                    rejection terms for exactly that cycle
 //                                    (directed unit injection; unreachable
 //                                    from the pads with one CS line); meta
@@ -581,7 +581,7 @@ module tb_synth_top;
     // falling edge (+25 ps); sampling MISO mid SCK-HIGH (at +23 ps) lands
     // after the previous cycle's shift and before this cycle's shift, so
     // samples 0..31 are bits 31..0 of the loaded word (MSB first).
-    task spi_read_status(output [31:0] w);
+    task spi_read_status(input integer clocks, output [31:0] w);
         integer bi;
         begin
             w = 32'd0;
@@ -590,10 +590,11 @@ module tb_synth_top;
             spi_sck = 1'b0;
             spi_mosi = 1'b0;
             #20;
-            for (bi = 0; bi < 32; bi = bi + 1) begin
+            for (bi = 0; bi < clocks; bi = bi + 1) begin
                 spi_sck = 1'b1;
                 #23;                      // SCK high 23 ps, low 17 ps
-                w = {w[30:0], spi_miso};  // mid-high, pre-shift window
+                if (bi < 32)
+                    w = {w[30:0], spi_miso};  // mid-high, pre-shift window
                 spi_sck = 1'b0;
                 #17;
             end
@@ -833,14 +834,22 @@ module tb_synth_top;
                     else
                         wait_until_samples(expect_samples);
                 end else if (tok == "Q") begin
-                    spi_read_status(qword);
+                    block = (ndig(line, p0, 2) > 0) ? dec_at(line, p0, 2) : 32;
+                    if (block < 32 || block > 47) begin
+                        $display("FAIL tb_synth_top (invalid Q length %0d)", block);
+                        $finish;
+                    end
+                    spi_read_status(block, qword);
                     // as-built: a read returns the word latched at the end
                     // of the PREVIOUS transaction, so the first one after
                     // pad reset is 0x0000_0000 (miso_sh reset value); the
                     // protocol expectations are asserted by the python gate
                     if (qword[31:24] != 8'hD7 || qword[23:20] != 4'h1)
                         $display("WARN tb_synth_top (qread 0x%08x pre-protocol or pre-write)", qword);
-                    $fwrite(mfd, "qread 0x%08x\n", qword);
+                    if (block == 32)
+                        $fwrite(mfd, "qread 0x%08x\n", qword);
+                    else
+                        $fwrite(mfd, "qextended %0d 0x%08x\n", block, qword);
                 end else if (tok == "X") begin
                     // X <sec:1> <addr:2> <data:8> <nbits>: truncated F=1
                     // frame (bits 0..nbits-1 only, MSB first)
@@ -904,7 +913,7 @@ module tb_synth_top;
         // ---- final status word (pin-truth), then meta ----
         // as-built: this is the word latched at the end of the previous
         // transaction (lenient here; python asserts the exact expectation)
-        spi_read_status(qword);
+        spi_read_status(32, qword);
         if (qword[31:24] != 8'hD7 || qword[23:20] != 4'h1)
             $display("WARN tb_synth_top (final qread 0x%08x)", qword);
         $fwrite(mfd, "qread 0x%08x\n", qword);

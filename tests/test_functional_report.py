@@ -103,7 +103,7 @@ class CheckerTests(unittest.TestCase):
         ok, _ = FV.control_verdict(report(tests=[]), ["stress-sum16"])
         self.assertFalse(ok)
 
-    def test_dr0012_pin_parser(self):
+    def test_core_pin_parser(self):
         text = ("| `rtl/dx7_core.v` | `" + "f" * 64 + "` |\n"
                 "| `rtl/env_unit.v` | `" + "1" * 64 + "` (unchanged) |\n")
         self.assertEqual(FV.core_pin(text),

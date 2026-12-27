@@ -313,8 +313,9 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
 - **Overflow policy (DEC-014).** Report explicit rejection in the sticky
   `OVERFLOW` status bit, clear it on read, and have the host retry the dropped
   write. Silent drops and deferral are forbidden. **RTL conformance PASS
-  (DR-0016, #350).** A status read is exactly 32 clocks with F=0 since CS assertion or the last
-  complete word. Interrupting an F=1 write at any bit preserves the flag. Under the as-built F-STA-1 snapshot-at-transaction-end,
+  (DR-0016, #350).** A status read is exactly 32 clocks with F=0 since CS
+  assertion or the last complete word. An interrupted F=1 write or a
+  40-clock F=0 poll preserves the flag. Under the F-STA-1 snapshot rule,
   the read returning 1 keeps its captured word while the next snapshot shows
   the consumed state; a drop during (or coincident with) the consuming read
   is not in that word and stays set for the next response. H08 `inj-ovf`
@@ -429,10 +430,12 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
     `-DH08_MUTATE_OVF_RESET_ONLY` control failing as required.
   - On the revised core, the Icarus functional report records 23 passing
     cases and both required controls detect sample divergence. The H07
-    stress report records four passing Verilator cases. The full H07
-    battery, H07 synthesis, cone equivalence, mapped census and H10
-    synthesis evidence remain **STALE**. See the capability record for
-    the independent stamp status and the H08 summary for per-case coverage.
+    stress report records four passing Verilator cases. The core contract
+    binds the full H07 report to its DR-0012 fingerprint with a **STALE**
+    disposition for the DR-0016 fingerprint. A current H07 PASS requires
+    two clean runs of all 34 cases. H07 synthesis, cone equivalence, mapped
+    census and H10 synthesis evidence also remain **STALE**. See the
+    capability record and the H08 summary for their separate coverage.
 - **Artifact drift:** drift of any hash in `depends_on` (N08 bundle, numeric
   profile, H01/H02 evidence, H03 SPI admission probe) fails
   `tools/h03_budget_check.py` and marks every H03-derived budget STALE.

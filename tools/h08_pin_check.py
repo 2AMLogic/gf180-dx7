@@ -122,7 +122,7 @@ def h07_vector(case):
         sys.exit(2)
     return v, d
 
-TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread")
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "qextended")
 
 
 def parse_meta(path):
@@ -437,6 +437,7 @@ def main():
             "Y 0 1 00 00006464\n"    # identifiable note-on (note 100): rejected
             "X 1 10 00000001 47\n"  # truncated write after the drop
             "X 1 10 00000001 32\n"  # status length, but write flag set
+            "Q 40\n"          # F=0 with extra clocks shifts status without acknowledging
             "Q\nQ\n"          # [2] OVERFLOW=1, [3] OVERFLOW=0 (clear-on-read)
             "G 1\n"           # tick: the 168 queued entries are applied
             "E 0 00 00006464\n"      # host retry at compliant speed: admitted
@@ -519,6 +520,12 @@ def main():
             if not any(x["bit_cnt"] == length and x["st_read"] == 0
                        and x["ovf_before"] == x["ovf_nxt"] == 1 for x in snaps):
                 bad.append("missing retained OVERFLOW after %d-bit write" % length)
+        extended = [q.split() for q in mo["qextendeds"]]
+        if (len(extended) != 1 or extended[0][0] != "40"
+                or status_bits(extended[0][1])["ovf"] != 1
+                or not any(x["bit_cnt"] == 40 and x["st_read"] == 0
+                           and x["ovf_before"] == x["ovf_nxt"] == 1 for x in snaps)):
+            bad.append("40-clock F=0 poll did not return and retain OVERFLOW")
         if len(consumed) < 3:
             bad.append("fewer than 3 traced consume snapshots: %d" % len(consumed))
         if len(set_snaps) < 2:
@@ -538,6 +545,7 @@ def main():
                          "FRESH re-arm retained (qread11/12); OVERRUN never"
                          % (pop_id[0][2] if pop_id else "?")))
         results["inj-ovf"] = {"qreads": mo["qreads"], "ureads": mo["ureads"],
+                              "qextended": mo["qextendeds"],
                               "kinjects": mo["kinjects"],
                               "rejected": mo["ovfrejs"],
                               "pops_of_retried": pop_id,

@@ -79,7 +79,7 @@ INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-ovf-combined",
 def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
-TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread")
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "qextended")
 
 
 def meta(path):
@@ -190,7 +190,8 @@ class TestH08Evidence(unittest.TestCase):
         st = [bits(q) for q in mo["qreads"]]
         self.assertGreaterEqual(len(st), 13)
         self.assertEqual(st[1]["fresh"], 1)
-        self.assertEqual(st[2]["ovf"], 1, "OVERFLOW must set on the forced drop")
+        self.assertEqual(mo["qextendeds"], ["40 " + mo["qreads"][2]])
+        self.assertEqual(st[2]["ovf"], 1, "40-clock F=0 poll must preserve the forced drop")
         self.assertEqual(st[3]["ovf"], 0, "OVERFLOW must clear on read")
         self.assertEqual([s["ovf"] for s in st[4:6]], [0, 0])
         self.assertEqual((st[6]["ovf"], st[7]["ovf"]), (1, 0), "second drop")
@@ -424,7 +425,8 @@ class TestH08LiveControls(unittest.TestCase):
         a, m, _ = self.runvec(os.path.join(d, "vec.txt"), out, "ovf")
         mm = meta(os.path.join(out, "ovf.meta"))
         st = [bits(q) for q in mm["qreads"]]
-        self.assertEqual(st[2]["ovf"], 1, "live: overflow must set")
+        self.assertEqual(mm["qextendeds"], ["40 " + mm["qreads"][2]])
+        self.assertEqual(st[2]["ovf"], 1, "live: 40-clock F=0 poll must preserve overflow")
         self.assertEqual(st[3]["ovf"], 0, "live: clear-on-read")
         self.assertEqual(st[9]["ovf"], 1, "live: coincident drop visible next")
         self.assertEqual(st[12]["ovf"], 0, "live: pad reset must clear")

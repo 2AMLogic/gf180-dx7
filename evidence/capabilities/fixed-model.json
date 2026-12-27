@@ -8,8 +8,8 @@
   ],
   "check": "fixed-model-challenge-v1",
   "check_output": {
-    "sha256": "c408d73855f265fb3216f97f93d016f4a48f04151a943ffa8ba2d023dcde3a33",
-    "tail": "NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-276/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-276/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-276/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nn08_verify_release: PASS \u2014 bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-276/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED\nGUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)\nn08_challenge: NOT_RUN \u2014 oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first\n"
+    "sha256": "76882f745a707fa65100d82424d0d445aa5110ed74c9f2b3ad45235933049c51",
+    "tail": "NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nNOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive\nn08_verify_release: PASS \u2014 bundle /workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED\nGUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)\nn08_challenge: NOT_RUN \u2014 oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first\n"
   },
   "check_skip_reported": true,
   "controls": [
@@ -23,8 +23,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "31362b3fba0b5ad5fa246a0489bd61d0bf3fe8e9d2095ee1161485061ff1aa51",
-        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.086s\n\nOK\n"
+        "sha256": "e6cd327028da4dd0ab5e7e7f21cfe4ff5645b82f8ffba4050919a447300c710f",
+        "tail": ".\n----------------------------------------------------------------------\nRan 1 test in 0.239s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 1
@@ -88,7 +88,7 @@
     "reference/release/vectors/perf-transpose-12.f32": "e43ca3fe4de4a3ec2fdfe05d004fdd2273bfd06601faad7cae8f2d7d546ae056",
     "reference/release/vectors/vel-kvs0-127.f32": "44e01cd35658e66389cccdaefefb8208529099f74d20f9a6adbe72a5f5a256e1",
     "reference/release/vectors/vel-kvs7-30.f32": "1d8c5c9f6ae68f2b343803e58dd1d413dacfe7dc04204dc6f68867e6e835915f",
-    "spec/capabilities-v1.json": "2c23121cd9212edab17a65c6a75f50b011cbbd52997d4fc32114d9dfcc17ae20",
+    "spec/capabilities-v1.json": "3be7a1e7ef8ef86eb86106c1950e14c8f08372fa5a7611423bc8a593dafde02d",
     "spec/compatibility-registry-v1.json": "39c79f71618cf7ea32f231d990ce5d4671561b8fe6dc87a52673542c407e6693",
     "spec/numeric-profile-v1.json": "020b12e5ab484ee55835994443b1c10183d1a7525b4f80f5881b2ee50b1f2370",
     "spec/release-vectors-v1.json": "5848fbfd031521599ab001dec325d1a1d8b6bdb08102475a53a95ef26474230d",
@@ -104,7 +104,7 @@
     "src/gf180_dx7/model/poly.py": "a5b80e887db9c8ef298ef774773a6618041ac4e50fcb6f19031ef14305441a12",
     "src/gf180_dx7/model/tables.py": "75e7de5d90a04af32c84a8c64c0285567db39f0415bf7b7627348e2019d6d5c7",
     "src/gf180_dx7/sysex.py": "4c373c7fb9ef5099fa20a7c1daf01685a85868c155c857a1271a0a8b1245ec4e",
-    "tests/test_capabilities.py": "9cd5ae5eaaedfc515b362bc7a9b12268f742f4617ee42c8abcfbc6238aba2974",
+    "tests/test_capabilities.py": "6b2b223d1d7173a4ed12a1dfd1e39b0f231bb57c9398744b0c2858c76bb03c60",
     "tools/compile_capabilities.py": "b88853bd23ddf0ca08f6f598402313e5d7129951d3f09e745354dc99c0d246e4",
     "tools/n06_compare.py": "1312c33ebfd13b7aeb0a600ca33250a0ab947a37772be64a8e73d8ab528a88cc",
     "tools/n08_build_release.py": "2247087bc9c204d62dbafc82c53cbd718fccbc5674d96f6db326c59d728eb0c8",
@@ -116,7 +116,7 @@
   },
   "exit_code": 2,
   "node_id": "fixed-model",
-  "recorded_at": "2026-11-23T15:27:17Z",
+  "recorded_at": "2026-12-27T20:08:18Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "NOT_RUN",
   "schema": "gf180-dx7.capability-evidence/1"

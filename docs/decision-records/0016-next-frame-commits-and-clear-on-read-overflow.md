@@ -22,7 +22,7 @@
 
 1. **Commit set (DEC-014).** Receipt occurs on the synchronized rising SCK edge that samples bit 48. If that edge coincides with `frame_tick`, the closing frame owns the event. The next clock pushes the registered word into skid. At that clock (`F_COMMIT`), the pop budget includes the EVQ's post-drain occupancy and an on-tick SEC=0 write if there will be room to admit it. Admission at offset 1 still rejects a full queue even alongside a pop. When the on-tick write is the sole entry, it pops at offset 2. Every accepted member applies once, in FIFO order, before computing sample 0. Arrivals after the tick wait until the next frame boundary.
 
-2. **Clear-on-read OVERFLOW (DEC-014).** CS release consumes the reported bit when exactly 32 clocks have elapsed since CS assertion or the last complete 48-bit word and the first of those 32 bits was F=0. Thus a 32- or 47-bit interrupted F=1 write preserves a pending retry notification. The MISO word comes from the previous CS release. A drop during or coincident with acknowledgement remains visible in the next word.
+2. **Clear-on-read OVERFLOW (DEC-014).** CS release consumes the reported bit when exactly 32 clocks have elapsed since CS assertion or the last complete 48-bit word and the first of those 32 bits was F=0. A 32- or 47-bit interrupted F=1 write preserves a pending retry notification. A 40-clock F=0 poll shifts out the status word and leaves the notification set for the next 32-clock read. The MISO word comes from the previous CS release. A drop during or coincident with acknowledgement remains visible in the next word.
 
 3. **Negative controls (live, source-level).** `-DH03_MUTATE_DRAIN_UNTIL_EMPTY` restores the pre-#350 schedule and `-DH08_MUTATE_OVF_RESET_ONLY` the reset-only flag; both builds must fail the new assertions and their failing assertion and trace are retained as evidence.
 
@@ -37,12 +37,12 @@
 - **Enables:** the published latency guarantee (sample 0 of frame *N+1* is the first affected sample for an event received in frame *N*) and the published host error-recovery contract (read `OVERFLOW`, retry the dropped write) on the RTL itself; the DR-0008 / item 6 bindings (#336, #264) can cite a contract whose two interface rules are met rather than recorded as FAILs.
 - **Forbids:** re-introducing a drain-until-empty or reset-only schedule without a new decision record; reading a 194-strike or 337-event frame as reachable (the commit set bounds a frame at 168 applications); treating the `dir-base` re-render as a re-run of the H07 battery; and citing any `f33cecbd`-produced artifact as evidence about `72a46628…`.
 - **Behavioral change for hosts:** a sustained burst of 169 SEC=0 writes per frame now loses (explicitly, with `OVERFLOW`) the writes that arrive while the queue is still full — the host retries them; the 168-write frame is unaffected. The consuming read is defined in Decision 2.
-- **Costs:** the core hash moved, so the refreeze battery (Icarus FV lane + controls + stamp, H07 Verilator battery, cone LEC, mapped census, H10) is owed before any evidence about the new pin may be cited; the LEC/census need a ≥ 12 GB synthesis host (issue #103's standing blocker).
+- **Costs:** the core hash moved, so each verification lane needs current-pin evidence before its result can be cited for DR-0016; the LEC/census need a ≥ 12 GB synthesis host (issue #103's standing blocker).
 - **STALE when this changes:** any edit to the commit-set capture, the pop condition, or the status-read/consume terms re-opens both conformance entries and requires re-running the H03 and H08 probes and their controls.
 
 ## Evidence
 
-Host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222`; core `72a46628…`.
+Probe host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222`, core `72a46628…`. H03 was reproduced with `python3 evidence/h03-event-admission/run_probe.py --check`. The H08 pin runner uses `python3 tools/h08_pin_check.py --cases dir-base --skip-long-inj` for the focused matrix and injection coverage.
 
 | Core source | SHA-256 | Purpose |
 |---|---|---|
@@ -52,12 +52,12 @@ Host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222`; cor
 
 | Probe or artifact | SHA-256 | Purpose |
 |---|---|---|
-| `rtl/tb_synth_top.v` | `a8688e09484f83077913d750485d744f3514cf1b933c4606a3ce32d52ddb8765` | `G` / `U` / `K` directives, `snap` / `ovfrej` / `evpop` status trace |
+| `rtl/tb_synth_top.v` | `980fd9ce542bf583b69c6fe82209fd25532856c9ed001baff5288fe8bc1f4a97` | `G` / `U` / `K` directives, `snap` / `ovfrej` / `evpop` status trace |
 | `evidence/h03-event-admission/tb_event_admission.sv` | `fe0c72fc4365f014ceaf4d9f8544ac4ebf82fda51e245961734df35f4314d30f` | commit-boundary invariants, `tick_edge` dual-core witness, retry trace |
 | `evidence/h03-event-admission/run_probe.py` | `8d04ce2aa1cbee36a64d65aed983abe9eaca39d17427c59101060aab62915179` | 13 cases + control build/run, `--check` compares controls too |
 | `evidence/h03-event-admission/results.json` | `a39fbf8be17befad9b88c9c8ee5a78492ab90d04dcdf73ddb8551128575617f4` | per-frame `budget` / `carry_admits` / `pops_early` / `rp_lost`, `edge`, `retry`, `negative_controls` |
-| `tools/h08_pin_check.py` | `e4c1e670f859f9bf8463da3faa8a1391832e3bee88784ba6517fdb4aee687bcf` | `ovf` lifecycle, `ovf-combined`, reset-only control, carry-over of non-re-run cases |
-| `results/h08/summary.json` | `cc12346a779823c3540dd3b13df5859c391ec86cd7a51907e632df194b3c3114` | qread maps, traces, per-run `core_sha256` / `refreshed_on_current_core` |
+| `tools/h08_pin_check.py` | `fb7baa6968c4e7ab46fa74f3e6d17514264dcf1716f950d0573df1dadfcd6072` | `ovf` lifecycle, `ovf-combined`, reset-only control, carry-over of non-re-run cases |
+| `results/h08/summary.json` | `bd47f23127f47f2183a9c43908df40be4572c3238f8bcc054de3c1e4352a1d74` | qread maps, traces, core SHA and per-matrix-case freshness |
 
 **H03 probe (24.576 MHz, `OVERRUN = 0` everywhere).**
 
@@ -80,8 +80,29 @@ Host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222`; cor
 
 **H03 negative control (`-DH03_MUTATE_DRAIN_UNTIL_EMPTY`, same vectors):** `carry_replenish_337` → `%Fatal … DEC-014 commit boundary violated: 26 pop(s) in frame 4 applied events admitted in frame 4 (drain-until-empty schedule; commit set 168, pops 194)`; `sim_pop_reject_170` → `2 pop(s) … pops 170`; `tick_edge_drain` → `1 pop(s) … pops 169`, trace `EV admit frame=4 off=494 … EV pop frame=4 off=4369` (applied one frame early). All three fail as required.
 
-**H08 `inj-ovf` qread map** (`Q` = 32-clock status read; words are `{0xD7,1,OVERRUN,QUEUE,OVERFLOW,FRESH,FRAME}`): `[0]` `0x00000000` canary, `[1]` `0xd7110000` fresh, `[2]` **`0xd7120001` OVERFLOW=1** (write `00/00006464` rejected at `evq_cnt = 168`), `[3]` **`0xd7100001` OVERFLOW=0** (consumed at read [2]'s end), `[4]`/`[5]` `0` after the retry (`evpop 00 00006464 3`, exactly once), `[6]` **`0xd7160004` = 1** (second drop), `[7]` `0`, `[8]` `0xd7100004` (the read whose consume the `K` drop lands on), `[9]` **`0xd7120004` = 1** (coincident drop visible next), `[10]` `0`, `[11]` `0x00000000` post-reset canary, `[12]` `0xd7110000` FRESH=1 / OVERFLOW=0. Snapshot trace: 3 consume snapshots (`ovf_before 1 → ovf_nxt 0`, `st_read 1`, `ovf_set 0`), 2 set snapshots on write transactions, 1 coincident `st_read 1 / ovf_set 1 / 0 → 1`. **Control** `-DH08_MUTATE_OVF_RESET_ONLY`: qread `[3] = 0xd7120001` (still set) — the clear-on-read assertion fails as required.
+**H08 `inj-ovf` qread map** (`Q` = 32-clock status read; words are `{0xD7,1,OVERRUN,QUEUE,OVERFLOW,FRESH,FRAME}`): `[0]` `0x00000000` canary, `[1]` `0xd7110000` fresh, `[2]` **`0xd7120001` OVERFLOW=1** (write `00/00006464` rejected at `evq_cnt = 168`), `[3]` **`0xd7100001` OVERFLOW=0** (consumed at read [2]'s end), `[4]`/`[5]` `0` after the retry (`evpop 00 00006464 3`, exactly once), `[6]` **`0xd7160004` = 1** (second drop), `[7]` `0`, `[8]` `0xd7100004` (the read whose consume the `K` drop lands on), `[9]` **`0xd7120004` = 1** (coincident drop visible next), `[10]` `0`, `[11]` `0x00000000` post-reset canary, `[12]` `0xd7110000` FRESH=1 / OVERFLOW=0. Snapshot trace: 3 consume snapshots (`ovf_before 1 → ovf_nxt 0`, `st_read 1`, `ovf_set 0`), 2 set snapshots on write transactions, 1 coincident `st_read 1 / ovf_set 1 / 0 → 1`. A 40-clock F=0 poll before read [2] shifts out the same OVERFLOW=1 word and retains the flag at CS release (`bit_cnt 40 / st_read 0 / 1 → 1`). An independent Verilator control changed the decode to accept 32 or more F=0 clocks. The 40-clock release then produced `st_read 1 / 1 → 0` and the next 32-clock read returned `0xd7100001`, failing the retention assertion. **Control** `-DH08_MUTATE_OVF_RESET_ONLY`: qread `[3] = 0xd7120001` (still set) — the clear-on-read assertion fails as required.
+
+**H08 `dir-base`** compared 72,319 samples byte-for-byte across the pin bench, flat bench and committed golden on the DR-0016 pin.
 
 **H08 `inj-ovf-combined`:** `uread 0xd7140001` (stale word, OVERFLOW=0) for the write rejected inside the window, then qread `[2] = 0xd7120001` (the drop survived that consume), `[3] = 0xd7100001`.
 
-**Functional evidence on the new core.** The Icarus report records 23 passing cases. Its glitch and sum-order controls first diverge at samples 849 and 397. The H07 Verilator stress report records four passing cases. The complete H07 battery remains STALE pending a complete rerun.
+**Functional evidence on the new core.** The reports committed with the
+wire-boundary correction (`e3a931a`) identify `72a46628…`, Icarus 13.0,
+cocotb 2.1.0, klt 0.8.0 and seed 1. The retained
+`evidence/t1-functional/report.json` records 23 passing case windows and
+11 ungraded cases (NOT_RUN). The two `control-H07_MUTATE_*.json` reports
+record sample divergences at indices 849 and 397. Both divergences were
+reproduced on the Linux x86_64 verification host. Run the commands
+below in a checkout with the pinned `.venv-fv`.
+
+```sh
+python3 tools/functional_verification.py
+python3 tools/functional_verification.py --control H07_MUTATE_GLITCH
+python3 tools/functional_verification.py --control H07_MUTATE_SUM_ORDER
+```
+
+The H07 Verilator stress report records four passing cases. The complete
+H07 battery remains STALE pending two clean runs of all 34 cases. The
+core contract binds the previous independent `rtl-exact` stamp as STALE
+for DR-0016. The capability gate rejects an apparent refresh that only
+replaces that stamp's hashes.

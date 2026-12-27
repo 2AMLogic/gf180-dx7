@@ -1444,8 +1444,8 @@
   },
   {
    "path": "tools/check_work_plan_region.py",
-   "sha256": "c59f468c3bf500724bb20c88bdeb7e40cc9f35d1ed502d86769385d5089b3fcb",
-   "reason": "locally authored #249 structural lint for the WORK_PLAN.md guide:plan-body generated region; checks the static, state-independent shape (marker pair, heading order, blurbs, bullet format, Backlog Balance row labels) against render_plan_body()'s emitted shape so hand-edits like PR #248's *(held)* suffixes fail a check instead of merging; no upstream bytes; re-pinned after the issue #251 revision (a second trailing bullet annotation before a valid renderer suffix now fails in any order; a mid-title *(word)* stays uninspected); re-pinned after the issue #253 revision (bullet suffixes are section-scoped per ALLOWED_SUFFIXES \u2014 *(curated)* only in Proposed, *(architect)* / *(hermit)* only in Proposed (Architect / Hermit); a renderer suffix in any other section fails like a hand annotation)"
+   "sha256": "bf7bbc73d395e27cc762e8c2842e06f275a2c29eb294611d60708da96b1f7509",
+   "reason": "locally authored #249 structural lint for the WORK_PLAN.md guide:plan-body generated region; checks the static, state-independent shape (marker pair, heading order, blurbs, bullet format, Backlog Balance row labels) against render_plan_body()'s emitted shape so hand-edits like PR #248's *(held)* suffixes fail a check instead of merging; no upstream bytes; re-pinned after the issue #251 revision (a second trailing bullet annotation before a valid renderer suffix now fails in any order; a mid-title *(word)* stays uninspected); re-pinned after the issue #253 revision (bullet suffixes are section-scoped per ALLOWED_SUFFIXES \u2014 *(curated)* only in Proposed, *(architect)* / *(hermit)* only in Proposed (Architect / Hermit); a renderer suffix in any other section fails like a hand annotation); re-pinned after the issue #395 revision (the literal table follows the Loom v0.20.192 renderer: the Issues with Open PRs (Not Dispatchable) section with its 200-PR note variant, the reworded Operator Attention / Ready / Approved blurbs, the eleven-row Backlog Balance table, and per-section suffix slots \u2014 *(held)* / *(held: <reason>)*, *(draft: not queued)*, the closes list and the open-PR annotation are accepted only where the renderer appends them and only in render order, and a suffix the renderer always appends is required; also the PR #402 review fixes: annotation-like prose inside a title passes, the open-PR noun must agree with the PR count, and an untrimmed or blank hold reason fails)"
   },
   {
    "path": "tests/test_capabilities.py",
@@ -1909,13 +1909,13 @@
   },
   {
    "path": "tools/u02_candidates.py",
-   "sha256": "744f95db77e9490925f6194fab22ef872da86103e7e4e8fa3ce1373435e1da09",
-   "reason": "locally authored U02 candidate pre-selection + one-sitting listening-kit tool (issue #35): deterministic documented heuristics over decoded catalog parameters, kit emission, render-kit driver around the external GPL oracle via tools/audition.py; no taste judgments, no upstream bytes; re-pinned after the clean-instance enumeration moved to tools/catalog_instances.py (issue #285), catalog-only provenance"
+   "sha256": "459ee0abe9485e4c5bc262828f299baec57709929e238f505bb9b6ca47f96a73",
+   "reason": "locally authored U02 candidate pre-selection + one-sitting listening-kit tool (issue #35): deterministic documented heuristics over decoded catalog parameters, kit emission, render-kit driver around the external GPL oracle via tools/audition.py; no taste judgments, no upstream bytes; re-pinned after the clean-instance enumeration moved to tools/catalog_instances.py (issue #285), catalog-only provenance; re-pinned for issue #348: render-kit resume keeps skipping only a verified cache (render-summary.json parses as a JSON object and every phrase render.wav is a non-empty, well-formed mono 16-bit 48 kHz WAV) instead of trusting file presence"
   },
   {
    "path": "tests/test_u02_kit.py",
-   "sha256": "76d4fde516b0bd27aa6fdb8317faadd1f4c25ddd8a5007e130c29e68acfd3ef1",
-   "reason": "locally authored U02 kit test suite (issue #35): manifest schema/coverage, dev32+favorite exclusion, catalog resolution, kit byte-regeneration minus timestamps, mutation negative controls, zip/oracle guarded skips with reasons; no upstream bytes; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited)"
+   "sha256": "a385059da0e61c82ac1f9f54ca8182d20d7b839c9d5c04bc282eb6644c448c17",
+   "reason": "locally authored U02 kit test suite (issue #35): manifest schema/coverage, dev32+favorite exclusion, catalog resolution, kit byte-regeneration minus timestamps, mutation negative controls, zip/oracle guarded skips with reasons; no upstream bytes; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); re-pinned for issue #348: zip/oracle-free render-kit resume suite (temporary REPO_ROOT, stubbed renderer, per-defect call counts, presence-only negative control)"
   },
   {
    "path": "rtl/dx7_core.v",

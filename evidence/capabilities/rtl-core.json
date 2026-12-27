@@ -23,8 +23,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "b1ad231cb5868a8a14d7f0b067eec16c7733b9becf467081666b5e6a1b8fa4ae",
-        "tail": "test_negative_control_oporder_fails_widely (tests.test_h05.TestConformance.test_negative_control_oporder_fails_widely) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 14.672s\n\nOK\n"
+        "sha256": "2a6d82975595e627176dca1d96dfc88513268fc21b896004fbf6bdd6907fbb26",
+        "tail": "test_negative_control_oporder_fails_widely (tests.test_h05.TestConformance.test_negative_control_oporder_fails_widely) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 14.808s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 1
@@ -67,7 +67,7 @@
   },
   "exit_code": 0,
   "node_id": "rtl-core",
-  "recorded_at": "2026-12-27T19:38:42Z",
+  "recorded_at": "2026-12-27T19:41:05Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "PASS",
   "schema": "gf180-dx7.capability-evidence/1"

@@ -1739,7 +1739,7 @@
   },
   {
    "path": "docs/decision-records/0008-core-schedule-contract.md",
-   "sha256": "a281ea450ed685e52a3a2dc89559526cd54c3b63e6d5a56def2dcbf96b72b5a5",
+   "sha256": "1c6eb4ba5f5321f2f9d10d8fdcedcc31ad46d07fa06207d2da9455a85f09bc24",
    "reason": "locally authored H03 adoption record (issue #25). Records the operator's 24.576 MHz clock ruling (issue #264), the 12.288 MHz fallback planning FAIL, and the corrected SPI admission budget and evidence scope under DR-0015 (issue #339)."
   },
   {

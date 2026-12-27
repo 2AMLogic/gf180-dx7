@@ -224,7 +224,7 @@
         "unit_basis": "chip receives frozen integer scale factors (float-gated math stays host-side, NUM-008); per-note dirty marking",
         "count_12m288": 0,
         "count_24m576": 0,
-        "count_basis": "One CC123 in frame 4 of carry_cc123_337 extends service long enough for an additional pop. The 12.288 MHz paper witness uses only note-ons.",
+        "count_basis": "One CC123 in frame 4 of carry_cc123_337 replaces one note-on in its opening commit set. The 12.288 MHz paper witness uses only note-ons.",
         "clocks_12m288": 0,
         "clocks_24m576": 0,
         "dec_ids": ["DEC-006", "DEC-014"],
@@ -376,8 +376,8 @@
       },
       "full_opening_queue_with_drain_and_commit": {
         "note_on_12m288": 85,
-        "clocks_12m288": 31437,
-        "margin_12m288": -15053,
+        "clocks_12m288": 31436,
+        "margin_12m288": -15052,
         "verdict_12m288": "FAIL",
         "note_on_24m576": 168,
         "clocks_24m576": 50113,
@@ -407,18 +407,18 @@
         "verdict_24m576": "FAIL"
       },
       "all_note_on_commit_set_witness": {
-        "basis": "DR-0016 commit set: F_EVPOP applies exactly the occupancy captured at the tick; no mid-pop replenishment. 26-clock occupied strikes; one reserved commit and the arbitrary-phase drain allowance in the planning totals. The 12.288 MHz window is analytical.",
+        "basis": "DR-0016 commit set: F_EVPOP applies exactly the occupancy captured at the tick; no mid-pop replenishment. Pricing includes one reserved commit and the drains in each witness. At 12.288 MHz, completions at 1 + 194*k across two adjacent frames admit 85 then 84. The independent planning bound reserves 85 drains. The 24.576 MHz counts come from carry_replenish_337 frame 4.",
         "12m288": {
           "skid_open": 0,
           "evq_open": 85,
-          "completions": 85,
-          "evq_admitted": 85,
+          "completions": 84,
+          "evq_admitted": 84,
           "evq_rejected": 0,
           "pops_noteon": 85,
-          "evq_close": 85,
+          "evq_close": 84,
           "skid_close": 0,
-          "clocks": 31437,
-          "margin": -15053,
+          "clocks": 31436,
+          "margin": -15052,
           "verdict": "FAIL"
         },
         "24m576": {
@@ -555,7 +555,7 @@
       "commit_boundary": "PASS (DR-0016, #350; evidence/h03-event-admission/results.json commit_boundary_exercised_24m576). 13 Verilator 5.050 probes at 24.576 MHz: no accepted same-frame arrival is applied in its own frame (frame 4 of carry_replenish_337 spends exactly its 168-entry commit set; the former 194 = 168 + 26 early pops is gone), and four tick_edge cases (completion one clock before / on / one clock after frame_tick, and during the drain of a full set) show the first differing compute sample against a control core at sample 0 of the following frame. Negative control -DH03_MUTATE_DRAIN_UNTIL_EMPTY fails the boundary assertion.",
       "overflow_policy": "PASS (DR-0016, #350; evidence/h08-pin/runs/inj-ovf, inj-ovf-combined). A 40-clock F=0 poll returns and preserves a set OVERFLOW; the next 32-clock status read returns 1 and the following read returns 0 without pad reset; a second drop reads 1 again; a rejected write retried by the host is applied exactly once; a drop coincident with (or during) the consuming status read survives it and reads 1 in the next response; pad reset and FRESH re-arm are independent. Negative control -DH08_MUTATE_OVF_RESET_ONLY fails the clear-on-read assertion."
     },
-    "status_read_definition": "exactly 32 SCK rising edges with F=0 since CS assertion or the last complete 48-bit word; CS release acknowledges the shifted status -- 48-bit write transactions never consume OVERFLOW. Under the as-built F-STA-1 snapshot-at-transaction-end, the word a read returns was captured at the previous transaction end, so a drop during the consuming transaction itself is not in that word and is kept set for the next response"
+    "status_read_definition": "The host samples the previous CS-release status snapshot on MISO during clocks 1 through 32 after CS assertion. In a combined 48-bit write plus 32-clock acknowledgement, save this word during the write. MISO shifts zero on clocks 49 through 80. CS release acknowledges the saved word if exactly 32 SCK rising edges have elapsed since CS assertion or the last complete word and the first of those bits was F=0. A standalone 48-bit write preserves OVERFLOW. A drop during the transaction or on CS release stays set in the next snapshot."
   },
 
   "status_word": {

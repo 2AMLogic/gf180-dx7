@@ -52,7 +52,7 @@
         "role": "testbench",
         "path": "rtl/tb_synth_top.v",
         "passed": true,
-        "content_hash": "sha256:980fd9ce542bf583b69c6fe82209fd25532856c9ed001baff5288fe8bc1f4a97"
+        "content_hash": "sha256:2c4672b668a5c9a9ace6f45a0368b4247fd74f57ad8d4da336c6673f6ece2640"
       },
       {
         "check": "command",
@@ -89,7 +89,7 @@
     ]
   },
   "provenance": {
-    "klt_version": "0.9.2.dev111+g978f7464fae1",
+    "klt_version": "0.8.0",
     "klayout_version": null,
     "pdk": null,
     "deck": null,

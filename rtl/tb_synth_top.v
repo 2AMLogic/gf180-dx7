@@ -75,7 +75,8 @@
 //                                    ONE CS window; MISO is sampled during
 //                                    the first 32 write clocks (the word
 //                                    latched at the previous transaction
-//                                    end); meta "uread 0x<8hex>"
+//                                    end), and on the trailing 32 clocks. The meta
+//                                    records both words as uread and uack.
 //  K                                 arm ONE coincident-drop injection: at
 //                                    the transaction-end cycle of the NEXT
 //                                    status read (cs_fall with exactly 32 F=0
@@ -130,7 +131,7 @@ module tb_synth_top;
     integer commit_list[0:15];
     integer commit_n;
     integer expect_samples;
-    reg [31:0] qword;
+    reg [31:0] qword, ack_word;
 
     // --------------------------------------------------------------
     // pin-truth edge detectors. Each pulse is seen by a posedge after
@@ -516,12 +517,14 @@ module tb_synth_top;
     // combined transaction: one CS window carrying a 48-bit write frame and
     // then 32 idle clocks (bit_cnt wraps at the frame, so the DUT sees a
     // status read at the end); MISO is sampled during the first 32 write
-    // clocks, which shift out the word latched at the previous end
+    // clocks and during the trailing acknowledgement. Only the first 32
+    // clocks after CS assertion carry the saved status word.
     task spi_write_read(input sec, input [7:0] a2, input [31:0] d2,
-                        output [31:0] w);
+                        output [31:0] w, output [31:0] ack);
         integer bi;
         begin
             w = 32'd0;
+            ack = 32'd0;
             @(negedge clk);
             spi_cs_n = 1'b0;
             spi_sck = 1'b0;
@@ -538,8 +541,9 @@ module tb_synth_top;
             spi_mosi = 1'b0;
             #20;
             for (bi = 0; bi < 32; bi = bi + 1) begin
-                spi_sck = 1; #20;
-                spi_sck = 0; #20;
+                spi_sck = 1; #23;
+                ack = {ack[30:0], spi_miso};
+                spi_sck = 0; #17;
             end
             spi_sck = 1'b0; #20;
             spi_cs_n = 1'b1;
@@ -888,8 +892,9 @@ module tb_synth_top;
                     pd = pd + 2;
                     addr = chex(line, p0, pd, 2);
                     data = chex(line, p0, pd + 3, 8);
-                    spi_write_read(vdec[0], addr[7:0], data[31:0], qword);
+                    spi_write_read(vdec[0], addr[7:0], data[31:0], qword, ack_word);
                     $fwrite(mfd, "uread 0x%08x\n", qword);
+                    $fwrite(mfd, "uack 0x%08x\n", ack_word);
                 end else if (tok == "K") begin
                     k_armed = 1'b1;
                 end else if (tok == "Z") begin

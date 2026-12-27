@@ -80,27 +80,6 @@ def max_completions_half_open(window_clks, period_clks):
     return 1 + (window_clks - 1) // period_clks
 
 
-def rtl_max_noteon_pops_commit_set(window_clks, period_clks, evq_depth):
-    """Independent derivation of max single-frame note-on pops in
-    dx7_core.v under the DEC-014 commit set (DR-0016, issue #350).
-
-    F_EVPOP applies exactly the evq occupancy captured when the frame's
-    F_COMMIT cycle ends, so pops == opening occupancy. From a non-overrunning
-    prior frame that occupancy is the previous frame's admissions, bounded by
-    1 + floor((W - 1) / P) completions and by the evq depth; the closing
-    occupancy is this frame's admitted arrivals (a 169th arrival into an
-    unpopped 168-entry queue is rejected, DR-0015)."""
-    e_adm = max_completions_half_open(window_clks, period_clks)
-    q_open = min(evq_depth, e_adm)
-    admitted = min(q_open, e_adm)
-    return {
-        "pops": q_open,
-        "evq_open": q_open,
-        "evq_admitted": admitted,
-        "evq_close": admitted,
-    }
-
-
 def recompute(spec):
     """Independent recomputation from first principles (test-local)."""
     p = spec["premises"]
@@ -169,15 +148,25 @@ class TestBudgetArithmetic(unittest.TestCase):
         self.assertTrue(ev["simultaneous_pop_on_full_evq_rejected"])
         self.assertEqual(ev["skid_max_in_flight_compliant"], 1)
 
-        # DR-0016: no mid-pop replenishment; the commit set is the opening
-        # occupancy (the pre-#350 drain-until-empty model reached 98 / 194)
-        w12 = rtl_max_noteon_pops_commit_set(16384, 194, 168)
-        w24 = rtl_max_noteon_pops_commit_set(32768, 194, 168)
-        self.assertEqual(w12, {"pops": 85, "evq_open": 85, "evq_admitted": 85, "evq_close": 85})
-        self.assertEqual(
-            w24, {"pops": 168, "evq_open": 168, "evq_admitted": 168, "evq_close": 168}
-        )
-        self.assertEqual(max_completions_half_open(32768, 194), 169)
+        # Construct one continuous wire phase over two adjacent 12.288 MHz
+        # frames. The registered skid push and EVQ admit trail receipt by
+        # one and two clocks; none straddles either boundary in this phase.
+        window = 16384
+        receipt = range(1, 2 * window, ev["min_transaction_period_clks"])
+        prior = [t for t in receipt if t < window]
+        current = [t - window for t in receipt if t >= window]
+        self.assertEqual((prior[0], prior[-1], len(prior)), (1, 16297, 85))
+        self.assertEqual((current[0], current[-1], len(current)), (107, 16209, 84))
+        self.assertLess(max(prior[-1], current[-1]) + 2, window)
+        raw = self.spec["budget_worst_case"]["raw_wire_witnesses"]
+        witness = raw["all_note_on_commit_set_witness"]["12m288"]
+        self.assertEqual(witness["evq_open"], len(prior))
+        self.assertEqual(witness["pops_noteon"], len(prior))
+        for field in ("completions", "evq_admitted", "evq_close"):
+            self.assertEqual(witness[field], len(current), field)
+        self.assertEqual(witness["evq_rejected"], 0)
+        self.assertEqual(witness["clocks"], 12312 + len(current) + 224 * len(prior))
+        self.assertEqual(witness["margin"], window - witness["clocks"])
 
         rows = {r["id"]: r for r in self.spec["budget_worst_case"]["rows"]}
         self.assertEqual(rows["note_on_application"]["unit_clks"], 224)
@@ -627,6 +616,13 @@ class TestToolAndControls(unittest.TestCase):
         self.assertTrue(
             any("required worst-case budget row missing" in f for f in fails), fails
         )
+
+    def test_impossible_two_frame_wire_phase_fails(self):
+        bad = copy.deepcopy(self.spec)
+        row = bad["budget_worst_case"]["raw_wire_witnesses"]["all_note_on_commit_set_witness"]["12m288"]
+        row.update(completions=85, evq_admitted=85, evq_close=85, clocks=31437, margin=-15053)
+        fails = h03_budget_check.check_spec(bad)
+        self.assertTrue(any("12m288.completions" in error for error in fails), fails)
 
     def test_negative_control_restored_whole_period_drain_bound_fails(self):
         """Restoring floor(W / 194) = 84 / 168 must be rejected."""

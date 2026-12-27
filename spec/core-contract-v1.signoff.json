@@ -1,6 +1,6 @@
 {
   "status": "proposed",
-  "contract_sha256": "97c8fe37929513d32e5368082b0f2543474c7b4ba34fe6d5f4b100da8ae665f7",
+  "contract_sha256": "ab8dde68b78faa209d8c45a002544100a6cfe799abbed9ffb2d01d507569b52a",
   "rows": [
     {
       "id": "op_evals",
@@ -155,7 +155,7 @@
       "unit_basis": "chip receives frozen integer scale factors (float-gated math stays host-side, NUM-008); per-note dirty marking",
       "count_12m288": 0,
       "count_24m576": 0,
-      "count_basis": "One CC123 in frame 4 of carry_cc123_337 extends service long enough for an additional pop. The 12.288 MHz paper witness uses only note-ons.",
+      "count_basis": "One CC123 in frame 4 of carry_cc123_337 replaces one note-on in its opening commit set. The 12.288 MHz paper witness uses only note-ons.",
       "clocks_12m288": 0,
       "clocks_24m576": 0,
       "dec_ids": [

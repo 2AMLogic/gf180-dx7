@@ -2,7 +2,7 @@ WARN tb_synth_top (qread 0x00000000 pre-protocol or pre-write)
 WARN tb_synth_top (qread 0x00000000 pre-protocol or pre-write)
 FORENSICS frame_latches=339
 DONE samples=382
-- /workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/rtl/tb_synth_top.v:947: Verilog $finish
+- /workspace/work/2amlogic-gf180-dx7-15f21e8f/.loom/worktrees/2amlogic-gf180-dx7-15f21e8f/pr-399/rtl/tb_synth_top.v:952: Verilog $finish
 - S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
-- Verilator: $finish at 2ms; walltime 1.718 s; speed 1.142 ms/s
-- Verilator: cpu 1.661 s on 1 threads; allocated 7 MB
+- Verilator: $finish at 2ms; walltime 1.828 s; speed 1.073 ms/s
+- Verilator: cpu 1.791 s on 1 threads; allocated 7 MB

@@ -9,7 +9,7 @@ Fails when:
   - write_queue_drain uses whole-period floor(W / 194) = 84/168 instead of the
     arbitrary-phase half-open bound 1 + floor((W - 1) / 194) = 85/169;
   - note_on_application shrinks below the reachable occupied-polyphony raw-wire
-    witness (98 @12.288 / 194 @24.576) or restores an all-mixes PASS at
+    commit set (85 @12.288 / 168 @24.576) or restores an all-mixes PASS at
     24.576 MHz (refuted already by the 100-note-on EE witness: 17,344 - 4,864 +
     100 * 224 = 34,880 clocks, margin -2,112);
   - any budget row's clocks disagree with unit x count, any required row is
@@ -90,26 +90,26 @@ def max_completions_arbitrary_phase(window_clks, period_clks):
     return 1 + (int(window_clks) - 1) // int(period_clks)
 
 
-def derive_reachable_noteon_pops(window_clks, period_clks, evq_depth, strike_clks):
-    """Max all-note-on pops in one frame under the DEC-014 commit set
-    (DR-0016, issue #350): F_EVPOP applies exactly the occupancy captured
-    at the frame tick, so pops == opening occupancy, which is bounded by the
-    evq depth and, from a non-overrunning prior frame, by that frame's
-    admissions (1 + floor((W - 1) / P) at minimum spacing). `strike_clks`
-    no longer enters: nothing admitted after the tick is popped in the
-    same frame. The closing occupancy is this frame's admissible arrivals
-    (the depth caps them: a 169th arrival into an unpopped 168-entry queue
-    is rejected, DR-0015)."""
-    w = int(window_clks)
-    p = int(period_clks)
-    e_adm = max_completions_arbitrary_phase(w, p)
-    q_open = min(int(evq_depth), e_adm)
-    admitted = min(q_open, e_adm)
+def derive_reachable_noteon_pops(window_clks, period_clks, evq_depth, strike_clks=None):
+    """All-note-on witness across two adjacent half-open frames.
+
+    The first frame fills the commit set. Its arrivals also consume slots in
+    the two-frame wire budget. The second frame pops only the opening entries
+    and can retain at most one queue depth of new arrivals. Strike duration
+    does not affect these commit sets (DR-0016).
+    """
+    window_clks, evq_depth = int(window_clks), int(evq_depth)
+    single = max_completions_arbitrary_phase(window_clks, period_clks)
+    pair = max_completions_arbitrary_phase(2 * window_clks, period_clks)
+    opening = min(evq_depth, single)
+    completions = min(single, pair - opening)
+    admitted = min(evq_depth, completions)
     return {
-        "pops": q_open,
-        "evq_open": q_open,
+        "pops": opening,
+        "evq_open": opening,
+        "completions": completions,
         "evq_admitted": admitted,
-        "evq_rejected": e_adm - admitted,
+        "evq_rejected": completions - admitted,
         "evq_close": admitted,
     }
 
@@ -252,7 +252,6 @@ def check_budget(spec, fails):
     ev = spec.get("event_interface", {})
     period = ev.get("min_transaction_period_clks", 194)
     evq_depth = ev.get("queue_depth_evq", 168)
-    strike_clks = ev.get("rtl_occupied_strike_clks", 26)
     if (
         "note_on_application" in by_id
         and "note_off_application" in by_id
@@ -280,8 +279,8 @@ def check_budget(spec, fails):
                 f"all-mixes PASS at 24.576 MHz is refuted by the 100-note-on "
                 f"EE witness: {ee_witness_clks} clocks (margin {ee_margin:+d})"
             )
-        w12 = derive_reachable_noteon_pops(16384, period, evq_depth, strike_clks)
-        w24 = derive_reachable_noteon_pops(32768, period, evq_depth, strike_clks)
+        w12 = derive_reachable_noteon_pops(16384, period, evq_depth)
+        w24 = derive_reachable_noteon_pops(32768, period, evq_depth)
         got12 = row_count_for(by_id["note_on_application"], "12m288")
         got24 = row_count_for(by_id["note_on_application"], "24m576")
         if got12 < w12["pops"] or got24 < w24["pops"]:
@@ -413,29 +412,23 @@ def check_workloads_and_pricing(spec, fails):
                 "raw_wire_witnesses.unresolved_paper_conservation_upper_bound mismatch"
             )
 
-        # measured commit-set witness: the pure all-note-on frame IS the
-        # worst-case set (DR-0016); the mixed CC123 frame is cheaper
         cs = raw.get("all_note_on_commit_set_witness", {})
-        for key, frame_clks, drain, q_open, e_adm, admitted in (
-            ("12m288", 16384, 85, 85, 85, 85),
-            ("24m576", 32768, 169, 168, 169, 168),
-        ):
-            want = fixed_with_commit + drain + q_open * u_on
-            sub = cs.get(key, {})
-            if (
-                sub.get("evq_open") != q_open
-                or sub.get("pops_noteon") != q_open
-                or sub.get("completions") != e_adm
-                or sub.get("evq_admitted") != admitted
-                or sub.get("evq_rejected") != e_adm - admitted
-                or sub.get("evq_close") != admitted
-                or sub.get("clocks") != want
-                or sub.get("margin") != frame_clks - want
-                or sub.get("verdict") != "FAIL"
-            ):
-                fails.append(
-                    f"raw_wire_witnesses.all_note_on_commit_set_witness.{key} mismatch"
-                )
+        full = raw.get("full_opening_queue_with_drain_and_commit", {})
+        ev = spec["event_interface"]
+        for key, window in (("12m288", 16384), ("24m576", 32768)):
+            counts = derive_reachable_noteon_pops(
+                window, ev["min_transaction_period_clks"], ev["queue_depth_evq"]
+            )
+            pops = counts.pop("pops")
+            clocks = fixed_with_commit + counts["completions"] + pops * u_on
+            margin = window - clocks
+            expected = dict(counts, pops_noteon=pops, skid_open=0, skid_close=0,
+                            clocks=clocks, margin=margin, verdict="FAIL")
+            check_fields(cs.get(key, {}), expected,
+                         f"raw_wire_witnesses.all_note_on_commit_set_witness.{key}", fails)
+            check_fields(full, {f"note_on_{key}": pops, f"clocks_{key}": clocks,
+                                f"margin_{key}": margin, f"verdict_{key}": "FAIL"},
+                         "raw_wire_witnesses.full_opening_queue_with_drain_and_commit", fails)
 
     # 3. Supplied host (src/gf180_dx7/host.py) pricing
     host = bw.get("supplied_host_pricing")
@@ -983,13 +976,13 @@ def main(argv=None):
     idle = idle_frame_clocks(spec)
     print("h03 core-contract check PASS")
     print(
-        f"  raw-wire witness with H03 reserves @12.288 MHz: {totals['clocks_12m288']}/"
+        f"  raw-wire budget with maximum drain reserve @12.288 MHz: {totals['clocks_12m288']}/"
         f"{totals['frame_clks_12m288']:.0f} clk = "
         f"{totals['utilization_12m288'] * 100:.2f}% "
         f"(margin {totals['margin_12m288']:+d}) -> {totals['verdict_12m288']}"
     )
     print(
-        f"  raw-wire witness with H03 reserves @24.576 MHz: {totals['clocks_24m576']}/"
+        f"  raw-wire budget with maximum drain reserve @24.576 MHz: {totals['clocks_24m576']}/"
         f"{totals['frame_clks_24m576']:.0f} clk = "
         f"{totals['utilization_24m576'] * 100:.2f}% "
         f"(margin {totals['margin_24m576']:+d}) -> {totals['verdict_24m576']}"
@@ -999,7 +992,12 @@ def main(argv=None):
         f"12.288 MHz {hist['clocks_12m288']} clk ({hist['margin_12m288']:+d}) -> {hist['verdict_12m288']}; "
         f"24.576 MHz {hist['clocks_24m576']} clk ({hist['margin_24m576']:+d}) -> {hist['verdict_24m576']}"
     )
-    mixed = spec["budget_worst_case"]["raw_wire_witnesses"]["mixed_cc123_frame_4"]
+    raw = spec["budget_worst_case"]["raw_wire_witnesses"]
+    witness = raw["all_note_on_commit_set_witness"]["12m288"]
+    print(f"  12.288 MHz two-frame witness: {witness['evq_open']} opening note-ons, "
+          f"{witness['completions']} new completions, {witness['clocks']} clocks "
+          f"with one reserved commit (margin {witness['margin']:+d}) -> {witness['verdict']}")
+    mixed = raw["mixed_cc123_frame_4"]
     print(
         f"  mixed CC123 frame (167 note-ons + CC123): {mixed['event_clks']} event "
         f"clocks, below the 168-note-on commit set ({168 * 224}); all-input WCET "

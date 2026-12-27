@@ -32,10 +32,10 @@
 ## HEADLINE FINDING (reconciled worst-case planning verdict, DR-0015 / DR-0016)
 
 > **12.288 MHz does NOT close the planning budget.** The 85-strike commit-set
-> paper witness costs 31,437 clocks with the H03 reserves against 16,384
-> available (margin −15,053). The historical 16/16/16 vector also exceeds the
-> budget by 877 clocks with arbitrary-phase drain, or 876 with whole-period
-> drain.
+> witness costs 31,436 clocks with 84 drains and one reserved patch commit
+> against 16,384 available (margin −15,052). Reserving 85 drains costs 31,437
+> clocks. The historical 16/16/16 vector exceeds the budget by 877 clocks
+> with arbitrary-phase drain, or 876 with whole-period drain.
 >
 > **24.576 MHz remains the design point. All-admissible raw-wire planning is
 > FAIL.** Since DR-0016 a frame applies exactly its commit set (the 168-entry
@@ -156,8 +156,14 @@ In `rtl/dx7_core.v`:
 
 | Clock (`W`) | Frame `N−1` (`evq_open` → admits → pops → `evq_close`) | Frame `N` `skid_open` / `evq_open` | Frame `N` completions / `evq` admits / `evq` rej | Frame `N` commit set = pops (`note_on` / `note_off` / `ctrl`) | Frame `N` `evq_close` / `skid_close` |
 |---|---|---|---:|---:|---:|
-| 12.288 MHz (`16,384`, clean prior) | `0 → 85 → 0 → 85` | `0 / 85` | `85 / 85 / 0` | **`85` (`85 / 0 / 0`)** | `85 / 0` |
+| 12.288 MHz (`16,384`, clean prior) | `0 → 85 → 0 → 85` | `0 / 85` | `84 / 84 / 0` | **`85` (`85 / 0 / 0`)** | `84 / 0` |
 | 24.576 MHz (`32,768`, clean prior) | `0 → 168 → 0 → 168` | `0 / 168` | `169 / 168 / 1` | **`168` (`168 / 0 / 0`)** | `168 / 0` |
+
+At 12.288 MHz, start the wire completions at offset 1 and space them 194 clocks
+apart. The first frame receives 85 (offsets 1 through 16,297) and the second
+receives 84 (107 through 16,209). In each frame the last arrival reaches the EVQ two clocks later,
+well before the boundary. The two frames together fit at most
+`1 + floor(32,767 / 194) = 169` completions.
 
 The 24.576 MHz row is the measured `carry_replenish_337` frame 4: the
 opening 168 entries are the whole commit set, the 169 same-frame arrivals
@@ -234,7 +240,7 @@ address. The 83/167 pops assume translated, unmatched RTL note-offs with
 | EE 100 raw note-ons + original non-event rows (`17,344 − 4,864 + 100 × 224`) | 24.576 MHz | 32,768 | 34,880 | 106.45% | **−2,112** | **FAIL** |
 | Probe Frame 4 isolated 100 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 34,648 | 105.74% | **−1,880** | **FAIL** |
 | Probe Frame 4 isolated 168 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 49,880 | 152.22% | **−17,112** | **FAIL** |
-| Raw wire full opening queue = commit set (`85` / `168` note-ons + commit + drain) | 12.288 / 24.576 | 16,384 / 32,768 | 31,437 / 50,113 | 191.88% / 152.93% | **−15,053 / −17,345** | **FAIL** |
+| Raw wire commit-set witness (`85` / `168` note-ons + reserved commit + witness drains) | 12.288 / 24.576 | 16,384 / 32,768 | 31,436 / 50,113 | 191.87% / 152.93% | **−15,052 / −17,345** | **FAIL** |
 | Raw wire paper conservation bound = commit set (`85` clean / `168` note-ons, no strike-time assumption) | 12.288 / 24.576 | 16,384 / 32,768 | 31,437 / 50,113 | 191.88% / 152.93% | **−15,053 / −17,345** | **FAIL** |
 | Mixed CC123 frame 4 (167 strikes, 1 controller, 169 drains, 0 commits) | 24.576 MHz | 32,768 | 49,857 | 152.12% | **−17,089** | **FAIL** |
 | Mixed CC123 frame with the §2.3 patch-commit reserve | 24.576 MHz | 32,768 | 49,921 | 152.32% | **−17,153** | **FAIL** |
@@ -314,7 +320,10 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
   `OVERFLOW` status bit, clear it on read, and have the host retry the dropped
   write. Silent drops and deferral are forbidden. **RTL conformance PASS
   (DR-0016, #350).** A status read is exactly 32 clocks with F=0 since CS
-  assertion or the last complete word. An interrupted F=1 write or a
+  assertion or the last complete word. In a combined 48-bit write and
+  32-clock acknowledgement under one CS assertion, the host must save MISO
+  on clocks 1–32 of the write. Clocks 49–80 shift zero. CS release
+  acknowledges the status captured during the write. An interrupted F=1 write or a
   40-clock F=0 poll preserves the flag. Under the F-STA-1 snapshot rule,
   the read returning 1 keeps its captured word while the next snapshot shows
   the consumed state; a drop during (or coincident with) the consuming read
@@ -330,8 +339,9 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
 
 ### 4.3 Backpressure/status registers (DR-0007 pattern, adapted)
 
-Status word on MISO (32 bits, loaded at CS_N fall): `{0xD7, 4'h1, OVERRUN,
-QUEUE, OVERFLOW, FRESH, FRAME[15:0]}`:
+The 32-bit status word on MISO at CS_N assertion is `{0xD7, 4'h1, OVERRUN,
+QUEUE, OVERFLOW, FRESH, FRAME[15:0]}`. The DR-0016 RTL loads this snapshot
+at the previous CS release (F-STA-1). See §4.2 for combined transfers.
 
 | Field | Width | Meaning |
 |---|---:|---|

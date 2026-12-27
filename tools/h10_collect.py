@@ -147,7 +147,9 @@ SUPERSEDED_BY = {
               "direction of the non-fit verdicts cannot reverse by adding "
               "logic, so no conclusion here is withdrawn -- but no number "
               "may be cited as the refrozen core's size until these runs "
-              "are redone on the current pin.",
+              "are redone on the current pin. H10 is NOT_RUN on the DR-0016 "
+              "core (issue #350), which implements the DEC-014 commit set "
+              "and clear-on-read OVERFLOW.",
 }
 
 UNACCOUNTED = [

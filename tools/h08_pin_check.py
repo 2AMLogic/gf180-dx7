@@ -49,7 +49,10 @@ Model (per issue #30 acceptance + docs/H08-PIN.md):
                           at its end): the word sampled during the write
                           clocks predates the drop (F-STA-1) and reads 0,
                           so the drop must survive that consume and read 1
-                          in the next status response, then 0.
+                          in the next status response, then 0. A second
+                          combined transfer starts with a pending drop:
+                          clocks 1-32 report it during the harmless write,
+                          clocks 49-80 shift zero and CS release clears it.
                           (The depth-7 skid overflow is unreachable at any
                           SCK rate: drained every tick, pushed at >= 194
                           clk/tx - finding F-OVF-1.)
@@ -62,7 +65,7 @@ Model (per issue #30 acceptance + docs/H08-PIN.md):
 
 Usage:  python3 tools/h08_pin_check.py [--cases C1,C2] [--skip-inj]
 """
-import argparse, json, os, re, shutil, subprocess, sys
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H07 = os.path.join(ROOT, "evidence", "h07-core", "runs")
@@ -103,16 +106,32 @@ ALL_CASES = ["dir-base",
              "bd-coarse0", "bd-coarse31", "bd-detune0", "bd-detune14"]
 
 
+class SimulationError(Exception):
+    """A bench did not finish or did not produce a complete sample stream."""
+
+
 def run_sim(exe, vec, actual, meta, timeout=2400):
-    p = subprocess.Popen([exe, "+vectors=" + os.path.relpath(vec, ROOT),
-                          "+actual=" + os.path.relpath(actual, ROOT),
-                          "+meta=" + os.path.relpath(meta, ROOT)],
-                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    out = p.communicate(timeout=timeout)[0].decode()
-    ok = (p.returncode == 0)
-    if re.search(r"FAIL tb_", out):
-        ok = False
-    return ok, out
+    # Each invocation starts with an empty staging directory. A failed
+    # simulation must never be graded against a previously published trace.
+    cmd = [exe, "+vectors=" + os.path.relpath(vec, ROOT),
+           "+actual=" + os.path.relpath(actual, ROOT),
+           "+meta=" + os.path.relpath(meta, ROOT)]
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SimulationError(f"{actual}: {exc}") from exc
+    done = re.search(r"^DONE (?:tb_dx7_core [^\n]* )?samples=(\d+)\b",
+                     proc.stdout, re.MULTILINE)
+    if proc.returncode or "FAIL tb_" in proc.stdout or not done:
+        raise SimulationError(f"{actual}: bench did not complete (exit {proc.returncode})"
+                              f"\n{proc.stdout[-2000:]}")
+    samples = int(done[1])
+    if (samples <= 0 or parse_meta(meta).get("samples") != str(samples)
+            or not os.path.isfile(actual) or os.path.getsize(actual) != 4 * samples):
+        raise SimulationError(f"{actual}: expected fresh metadata and {samples} i32 samples")
+    return proc.stdout
+
 
 def h07_vector(case):
     d = os.path.join(H07, "verilog-accept-dev-" + case)
@@ -122,7 +141,7 @@ def h07_vector(case):
         sys.exit(2)
     return v, d
 
-TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "qextended")
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "uack", "qextended")
 
 
 def parse_meta(path):
@@ -190,7 +209,7 @@ def main():
                          "short injections (freshctl, ovf, ovf-combined, control) "
                          "still run")
     args = ap.parse_args()
-    cases = [c for c in args.cases.split(",") if c]
+    cases = list(dict.fromkeys(c for c in args.cases.split(",") if c))
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(RES, exist_ok=True)
     prev = {}
@@ -198,9 +217,6 @@ def main():
     if os.path.exists(prev_path):
         prev = json.load(open(prev_path))
     cur_core = core_sha()
-    CARRY_NOTE = ("carried over from the committed evidence produced on "
-                  "rtl/dx7_core.v f33cecbd...; not re-run on the current core "
-                  "(full-length render; Verilator wall budget of this refresh)")
     if not args.skip_build:
         build_if_stale("tb_dx7_core",
                        [os.path.join(ROOT, "rtl", "tb_dx7_core.v")], FLAT)
@@ -213,35 +229,58 @@ def main():
                             os.path.join(ROOT, "rtl", "tb_synth_top.v")], PIN_CTL,
                            defines=["-DH08_MUTATE_OVF_RESET_ONLY"])
 
+    os.makedirs(BLD, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BLD, prefix="run-") as stage:
+        try:
+            summ = run_checks(args, cases, prev, cur_core, stage)
+        except SimulationError as exc:
+            print(f"FAIL {exc}\nPrevious evidence retained.", file=sys.stderr)
+            return 1
+        shutil.copytree(stage, OUT, dirs_exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", dir=RES, delete=False) as f:
+            json.dump(summ, f, indent=1)
+        os.replace(f.name, prev_path)
+
+    verdicts = summ["verdicts"]
+    for v in verdicts:
+        print("%-20s %-11s %s" % (v["name"], v["status"], v["detail"]))
+    passed = sum(v["status"] == "PASS" for v in verdicts)
+    failed = sum(v["status"] not in ("PASS", "NOT_RUN") for v in verdicts)
+    print(f"TOTAL {len(verdicts)}  PASS {passed}  FAIL {failed}")
+    return int(bool(failed))
+
+
+def run_checks(args, cases, prev, cur_core, stage):
     results = {}
     verdicts = []
 
     # ---------------- committed H07 matrix ----------------
     # Cases not selected for this refresh are carried over from the committed
     # summary and reported NOT_RUN on the current core (never a pass).
+    def carry(name, verdict, reason):
+        row = dict(prev.get("runs", {}).get(name, {}))
+        row.update(refreshed_on_current_core=False, note=reason)
+        results[name] = row
+        verdicts.append((verdict, "NOT_RUN", reason))
+
     for case in ALL_CASES:
-        if case in cases:
-            continue
-        carried = dict(prev.get("runs", {}).get(case, {}))
-        carried["refreshed_on_current_core"] = False
-        carried["note"] = "Historical measurements retained. Case omitted from this run."
-        results[case] = carried
-        verdicts.append(("case:%s" % case, "NOT_RUN", "omitted from --cases"))
+        if case not in cases:
+            carry(case, "case:" + case, "omitted from --cases")
     for case in cases:
         if case not in ALL_CASES:
             print("FATAL unknown case %s" % case, file=sys.stderr)
             sys.exit(2)
-        r = os.path.join(OUT, case)
+        r = os.path.join(stage, case)
         os.makedirs(r, exist_ok=True)
         hvec, hd = h07_vector(case)
         g = os.path.join(hd, "actual.i32")
         shutil.copy(hvec, os.path.join(r, "vector.txt"))
         shutil.copy(g, os.path.join(r, "golden-committed.i32"))
 
-        fok, fout = run_sim(FLAT, hvec, os.path.join(r, "flat.i32"),
-                            os.path.join(r, "flat.meta"))
-        pok, pout = run_sim(PIN, hvec, os.path.join(r, "pin.i32"),
-                            os.path.join(r, "pin.meta"))
+        fout = run_sim(FLAT, hvec, os.path.join(r, "flat.i32"),
+                       os.path.join(r, "flat.meta"))
+        pout = run_sim(PIN, hvec, os.path.join(r, "pin.i32"),
+                       os.path.join(r, "pin.meta"))
         open(os.path.join(r, "log-flat.txt"), "w").write(fout)
         open(os.path.join(r, "log-pin.txt"), "w").write(pout)
 
@@ -250,16 +289,13 @@ def main():
         cf = cmp_bytes(os.path.join(r, "pin.i32"), os.path.join(r, "flat.i32"))
         cg = cmp_bytes(os.path.join(r, "pin.i32"), g)
         bad = []
-        if not fok or not pok:
-            bad.append("rc/FAIL-flag flat=%s pin=%s" % (fok, pok))
         if cf is None or cf[0] != "identical":
             bad.append("pin != flat: %s" % (cf,))
         for k in ("samples", "overrun", "overflow"):
-            if k in fm and pm.get(k) != fm.get(k):
+            if k not in fm or pm.get(k) != fm[k]:
                 bad.append("pin meta %s=%s flat %s" %
                            (k, pm.get(k), fm.get(k)))
-        if pm.get("overrun") not in (None, "0") or \
-           pm.get("overflow") not in (None, "0"):
+        if pm.get("overrun") != "0" or pm.get("overflow") != "0":
             bad.append("pin overrun/overflow set: %s / %s" %
                        (pm.get("overrun"), pm.get("overflow")))
         if pm.get("bclk_period") != "8" or pm.get("lr_period") != "512":
@@ -270,8 +306,7 @@ def main():
             "case:%s" % case, status,
             "; ".join(bad) if bad else
             "pin==flat byte-exact (%d samples); committed golden %s" %
-            (int(pm.get("samples", "?").split()[0])
-             if pm.get("samples") else -1,
+            (int(pm["samples"]),
              "identical" if cg and cg[0] == "identical" else
              ("diff@%s" % (cg[1],) if cg and cg[0] == "diff" else str(cg)))))
         results[case] = {"pin_vs_flat": cf,
@@ -286,6 +321,12 @@ def main():
                          "core_sha256": cur_core}
 
     # ---------------- injections ----------------
+    if args.skip_inj:
+        for name in ("trunc47", "f0", "freshctl", "ovf", "ovf-combined", "partial"):
+            carry("inj-" + name, "inj:" + name, "omitted by --skip-inj")
+    if args.skip_inj or args.skip_control:
+        carry("control-ovf-reset-only", "control:ovf-reset-only", "control omitted")
+
     if not args.skip_inj:
         base_vec, _ = h07_vector("dir-base")
         lines = [l for l in open(base_vec).read().splitlines() if l]
@@ -299,14 +340,8 @@ def main():
             return addr, data
 
         # --- trunc47: the last P line becomes a 47-bit frame (X)
-        if args.skip_long_inj and "inj-trunc47" in prev.get("runs", {}):
-            carried = dict(prev["runs"]["inj-trunc47"])
-            carried["refreshed_on_current_core"] = False
-            carried["note"] = CARRY_NOTE
-            results["inj-trunc47"] = carried
-            verdicts.append(("inj:trunc47", "NOT_RUN",
-                             "not re-run on core %s in this refresh; committed "
-                             "f33cecbd evidence retained (%s)" % (cur_core[:12], carried.get("pin_vs_ctrl"))))
+        if args.skip_long_inj:
+            carry("inj-trunc47", "inj:trunc47", "omitted by --skip-long-inj")
         else:
             # --- trunc47: the last P line becomes a 47-bit frame (X)
             ti = pblk[-1]
@@ -314,16 +349,16 @@ def main():
             v_trunc = lines[:ti] + ["X 1 %s %s 47" % (addr, data)] + \
                 lines[ti+1:]
             v_ctrl = lines[:ti] + lines[ti+1:]
-            r = os.path.join(OUT, "inj-trunc47"); os.makedirs(r, exist_ok=True)
+            r = os.path.join(stage, "inj-trunc47"); os.makedirs(r, exist_ok=True)
             vt = os.path.join(r, "vec-trunc.txt"); vc = os.path.join(r, "vec-ctrl.txt")
             open(vt, "w").write("\n".join(v_trunc) + "\n")
             open(vc, "w").write("\n".join(v_ctrl) + "\n")
-            fok, fout = run_sim(FLAT, vc, os.path.join(r, "flat.i32"),
-                                os.path.join(r, "flat.meta"))
-            pok, pout = run_sim(PIN, vt, os.path.join(r, "pin.i32"),
-                                os.path.join(r, "pin.meta"))
-            pokc, poutc = run_sim(PIN, vc, os.path.join(r, "pin-ctrl.i32"),
-                                  os.path.join(r, "pin-ctrl.meta"))
+            fout = run_sim(FLAT, vc, os.path.join(r, "flat.i32"),
+                           os.path.join(r, "flat.meta"))
+            pout = run_sim(PIN, vt, os.path.join(r, "pin.i32"),
+                           os.path.join(r, "pin.meta"))
+            poutc = run_sim(PIN, vc, os.path.join(r, "pin-ctrl.i32"),
+                            os.path.join(r, "pin-ctrl.meta"))
             open(os.path.join(r, "log.txt"), "w").write(
                 "== trunc ==\n" + pout + "== ctrl ==\n" + poutc)
             mtr = re.search(r"frame_latches=(\d+)", pout)
@@ -334,8 +369,6 @@ def main():
                            os.path.join(r, "pin-ctrl.i32"))
             cf2 = cmp_bytes(os.path.join(r, "pin.i32"), os.path.join(r, "flat.i32"))
             bad = []
-            if not (fok and pok and pokc):
-                bad.append("rc/FAIL-flag")
             if cf is None or cf[0] != "identical":
                 bad.append("trunc run != control: %s" % (cf,))
             if cf2 is None or cf2[0] != "identical":
@@ -351,32 +384,24 @@ def main():
                                       "frc_trunc": frc_t, "frc_ctrl": frc_c}
 
         # --- f0: last P line becomes a full 48-bit F=0 frame (V)
-        if args.skip_long_inj and "inj-f0" in prev.get("runs", {}):
-            carried = dict(prev["runs"]["inj-f0"])
-            carried["refreshed_on_current_core"] = False
-            carried["note"] = CARRY_NOTE
-            results["inj-f0"] = carried
-            verdicts.append(("inj:f0", "NOT_RUN",
-                             "not re-run on core %s in this refresh; committed "
-                             "f33cecbd evidence retained (%s)" % (cur_core[:12], carried.get("pin_vs_ctrl"))))
+        if args.skip_long_inj:
+            carry("inj-f0", "inj:f0", "omitted by --skip-long-inj")
         else:
             # --- f0: last P line becomes a full 48-bit F=0 frame (V)
             v_f0 = lines[:ti] + ["V %s %s" % (addr, data)] + lines[ti+1:]
-            r = os.path.join(OUT, "inj-f0"); os.makedirs(r, exist_ok=True)
+            r = os.path.join(stage, "inj-f0"); os.makedirs(r, exist_ok=True)
             open(os.path.join(r, "vec-f0.txt"), "w").write("\n".join(v_f0) + "\n")
             shutil.copy(vc, os.path.join(r, "vec-ctrl.txt"))
-            pok, pout = run_sim(PIN, os.path.join(r, "vec-f0.txt"),
-                                os.path.join(r, "pin.i32"),
-                                os.path.join(r, "pin.meta"))
-            pokc, poutc = run_sim(PIN, os.path.join(r, "vec-ctrl.txt"),
-                                  os.path.join(r, "pin-ctrl.i32"),
-                                  os.path.join(r, "pin-ctrl.meta"))
+            pout = run_sim(PIN, os.path.join(r, "vec-f0.txt"),
+                           os.path.join(r, "pin.i32"),
+                           os.path.join(r, "pin.meta"))
+            poutc = run_sim(PIN, os.path.join(r, "vec-ctrl.txt"),
+                            os.path.join(r, "pin-ctrl.i32"),
+                            os.path.join(r, "pin-ctrl.meta"))
             open(os.path.join(r, "log.txt"), "w").write(pout)
             cf = cmp_bytes(os.path.join(r, "pin.i32"),
                            os.path.join(r, "pin-ctrl.i32"))
             bad = []
-            if not (pok and pokc):
-                bad.append("rc/FAIL-flag")
             if cf is None or cf[0] != "identical":
                 bad.append("F=0 frame altered stream: %s" % (cf,))
             verdicts.append(("inj:f0", "FAIL" if bad else "PASS",
@@ -385,17 +410,17 @@ def main():
             results["inj-f0"] = {"pin_vs_ctrl": cf}
 
         # --- freshctl: FRESH bit observability (status bit 16)
-        r = os.path.join(OUT, "inj-freshctl"); os.makedirs(r, exist_ok=True)
+        r = os.path.join(stage, "inj-freshctl"); os.makedirs(r, exist_ok=True)
         open(os.path.join(r, "vec-f0.txt"), "w").write(
             "Q\nQ\nV 10 00000001\nQ\nQ\nW 8\n")
         open(os.path.join(r, "vec-wr.txt"), "w").write(
             "Q\nQ\nP 10 00000001\nQ\nQ\nW 8\n")
-        pok, pout = run_sim(PIN, os.path.join(r, "vec-f0.txt"),
-                            os.path.join(r, "pin-f0.i32"),
-                            os.path.join(r, "pin-f0.meta"))
-        pokc, poutc = run_sim(PIN, os.path.join(r, "vec-wr.txt"),
-                              os.path.join(r, "pin-wr.i32"),
-                              os.path.join(r, "pin-wr.meta"))
+        pout = run_sim(PIN, os.path.join(r, "vec-f0.txt"),
+                       os.path.join(r, "pin-f0.i32"),
+                       os.path.join(r, "pin-f0.meta"))
+        poutc = run_sim(PIN, os.path.join(r, "vec-wr.txt"),
+                        os.path.join(r, "pin-wr.i32"),
+                        os.path.join(r, "pin-wr.meta"))
         mf = parse_meta(os.path.join(r, "pin-f0.meta"))
         mw = parse_meta(os.path.join(r, "pin-wr.meta"))
         sf = [status_bits(q) for q in mf["qreads"]]
@@ -405,8 +430,6 @@ def main():
         q_f_last = sf[-1] if sf else None
         q_w_last = sw[-1] if sw else None
         bad = []
-        if not (pok and pokc):
-            bad.append("rc/FAIL-flag")
         if q_f_last is None or q_w_last is None:
             bad.append("qread missing (f0=%s wr=%s)" % (q_f_last, q_w_last))
         else:
@@ -428,7 +451,7 @@ def main():
         # --- ovf: DEC-014 overflow lifecycle (issue #350): explicit
         # rejection of an identifiable write, clear-on-read, second drop,
         # retry applied exactly once, coincident drop, pad-reset canary
-        r = os.path.join(OUT, "inj-ovf"); os.makedirs(r, exist_ok=True)
+        r = os.path.join(stage, "inj-ovf"); os.makedirs(r, exist_ok=True)
         ov = os.path.join(r, "vec.txt")
         open(ov, "w").write(
             "Q\nQ\n"          # [0] canary, [1] post-reset fresh=1
@@ -452,8 +475,8 @@ def main():
                              # [10] OVERFLOW=0 (consumed)
             "Z 60\n"          # pad reset clears sticky flags
             "Q\nQ\nW 8\n")    # [11] canary, [12] fresh=1 ovf=0
-        pok, pout = run_sim(PIN, ov, os.path.join(r, "pin.i32"),
-                            os.path.join(r, "pin.meta"))
+        pout = run_sim(PIN, ov, os.path.join(r, "pin.i32"),
+                       os.path.join(r, "pin.meta"))
         open(os.path.join(r, "log.txt"), "w").write(pout)
         mo = parse_meta(os.path.join(r, "pin.meta"))
         st = [status_bits(q) for q in mo["qreads"]]
@@ -461,8 +484,6 @@ def main():
         rej = [t.split() for t in mo["ovfrejs"]]
         pops = [t.split() for t in mo["evpops"]]
         bad = []
-        if not pok:
-            bad.append("rc/FAIL-flag")
         if mo.get("overrun") != "0":
             bad.append("st_overrun forensic: %s" % mo.get("overrun"))
         if len(st) < 13:
@@ -561,8 +582,8 @@ def main():
         if not args.skip_control:
             cdir = os.path.join(r, "control-reset-only")
             os.makedirs(cdir, exist_ok=True)
-            cok, cout = run_sim(PIN_CTL, ov, os.path.join(cdir, "pin.i32"),
-                                os.path.join(cdir, "pin.meta"))
+            cout = run_sim(PIN_CTL, ov, os.path.join(cdir, "pin.i32"),
+                           os.path.join(cdir, "pin.meta"))
             open(os.path.join(cdir, "log.txt"), "w").write(cout)
             mc = parse_meta(os.path.join(cdir, "pin.meta"))
             sc = [status_bits(q) for q in mc["qreads"]]
@@ -580,7 +601,7 @@ def main():
 
         # --- ovf-combined: a rejected write frame + status clocks in one
         # CS window; the drop must survive that transaction's consume
-        r = os.path.join(OUT, "inj-ovf-combined"); os.makedirs(r, exist_ok=True)
+        r = os.path.join(stage, "inj-ovf-combined"); os.makedirs(r, exist_ok=True)
         ov = os.path.join(r, "vec.txt")
         open(ov, "w").write(
             "Q\nQ\n"
@@ -588,25 +609,31 @@ def main():
             "Y 0 168 30 00000001\n"
             "U 0 00 00006465\n"   # rejected during the window; uread is stale
             "Q\nQ\n"              # OVERFLOW=1 (drop survived), then 0
-            "W 8\n")
-        pok, pout = run_sim(PIN, ov, os.path.join(r, "pin.i32"),
-                            os.path.join(r, "pin.meta"))
+            "Y 0 1 00 00006466\n"  # pre-existing drop before the next U
+            "U 1 10 00000000\n"   # harmless patch write and acknowledgement
+            "Q\nW 8\n")
+        pout = run_sim(PIN, ov, os.path.join(r, "pin.i32"),
+                       os.path.join(r, "pin.meta"))
         open(os.path.join(r, "log.txt"), "w").write(pout)
         mu = parse_meta(os.path.join(r, "pin.meta"))
         su = [status_bits(q) for q in mu["qreads"]]
         uu = [status_bits(q) for q in mu["ureads"]]
         snapsu = snaps_of(mu)
         bad = []
-        if not pok:
-            bad.append("rc/FAIL-flag")
         if mu.get("overrun") != "0":
             bad.append("st_overrun forensic: %s" % mu.get("overrun"))
-        if not uu or uu[0]["ovf"] != 0:
-            bad.append("combined-transaction read did not return the stale (pre-drop) word: %s"
+        if [word["ovf"] for word in uu] != [0, 1]:
+            bad.append("write clocks did not report the two pre-transaction OVERFLOW states: %s"
                        % (mu["ureads"],))
         if len(su) < 4 or su[2]["ovf"] != 1 or su[3]["ovf"] != 0:
             bad.append("drop during the consuming transaction not reported next then cleared: %s"
                        % [mu["qreads"][i] for i in range(2, min(4, len(su)))])
+        if mu["uacks"] != ["0x00000000", "0x00000000"]:
+            bad.append(f"combined acknowledgement clocks shifted {mu['uacks']}")
+        if len(su) < 5 or su[4]["ovf"] != 0:
+            bad.append("pre-existing OVERFLOW was not cleared by combined acknowledgement")
+        if not any(t.startswith("00 00006466") for t in mu["ovfrejs"]):
+            bad.append("missing rejection before the second combined transfer")
         held = [x for x in snapsu if x["st_read"] == 1 and x["ovf_set"] == 0
                 and x["ovf_before"] == 1 and x["ovf_nxt"] == 1]
         if len(held) != 1:
@@ -618,47 +645,40 @@ def main():
                          "; ".join(bad) if bad else
                          "rejected write inside a write+status window: the in-window "
                          "read returns the stale word (ovf=0), the drop survives that "
-                         "consume and reads 1 next, then 0"))
+                         "consume and reads 1 next, then 0. A prior drop reads 1 during "
+                         "the next write, 0 on the trailing clocks and 0 on the next poll"))
         results["inj-ovf-combined"] = {"qreads": mu["qreads"], "ureads": mu["ureads"],
                                        "rejected": mu["ovfrejs"],
-                                       "held_consume_snapshots": len(held)}
+                                       "uacks": mu["uacks"], "held_consume_snapshots": len(held)}
 
         # --- partial: drop the first half of the patch block, commit
-        if args.skip_long_inj and "inj-partial" in prev.get("runs", {}):
-            carried = dict(prev["runs"]["inj-partial"])
-            carried["refreshed_on_current_core"] = False
-            carried["note"] = ("carried over from the committed evidence produced on "
-                               "rtl/dx7_core.v f33cecbd...; not re-run on the current "
-                               "core (two full-length renders; Verilator wall budget)")
-            results["inj-partial"] = carried
-            verdicts.append(("inj:partial", "NOT_RUN",
-                             "not re-run on core %s in this refresh; committed "
-                             "f33cecbd evidence retained (%s)" % (cur_core[:12], carried.get("pin_vs_flat"))))
-            pblk = []
+        if args.skip_long_inj:
+            carry("inj-partial", "inj:partial", "omitted by --skip-long-inj")
         else:
             half = len(pblk) // 2
             drop = set(pblk[:half])
             v_part = [l for i, l in enumerate(lines) if i not in drop]
-            r = os.path.join(OUT, "inj-partial"); os.makedirs(r, exist_ok=True)
+            r = os.path.join(stage, "inj-partial"); os.makedirs(r, exist_ok=True)
             open(os.path.join(r, "vec.txt"), "w").write("\n".join(v_part) + "\n")
-            shutil.copy(os.path.join(OUT, "dir-base", "pin.i32"),
-                        os.path.join(r, "full-pin.i32"))
-            fok, fout = run_sim(FLAT, os.path.join(r, "vec.txt"),
-                                os.path.join(r, "flat.i32"),
-                                os.path.join(r, "flat.meta"))
-            pok, pout = run_sim(PIN, os.path.join(r, "vec.txt"),
-                                os.path.join(r, "pin.i32"),
-                                os.path.join(r, "pin.meta"))
+            full_pin = os.path.join(r, "full-pin.i32")
+            if "dir-base" in cases:
+                shutil.copy(os.path.join(stage, "dir-base", "pin.i32"), full_pin)
+            else:
+                run_sim(PIN, base_vec, full_pin, os.path.join(r, "full-pin.meta"))
+            fout = run_sim(FLAT, os.path.join(r, "vec.txt"),
+                           os.path.join(r, "flat.i32"),
+                           os.path.join(r, "flat.meta"))
+            pout = run_sim(PIN, os.path.join(r, "vec.txt"),
+                           os.path.join(r, "pin.i32"),
+                           os.path.join(r, "pin.meta"))
             open(os.path.join(r, "log.txt"), "w").write(pout)
             cf = cmp_bytes(os.path.join(r, "pin.i32"), os.path.join(r, "flat.i32"))
             cfull = cmp_bytes(os.path.join(r, "pin.i32"),
                               os.path.join(r, "full-pin.i32"))
             bad = []
-            if not (fok and pok):
-                bad.append("rc/FAIL-flag")
             if cf is None or cf[0] != "identical":
                 bad.append("pin != flat for partial patch: %s" % (cf,))
-            if cfull is not None and cfull[0] == "identical":
+            if cfull is None or cfull[0] == "identical":
                 bad.append("partial-commit stream identical to full (unobservable)")
             verdicts.append(("inj:partial", "FAIL" if bad else "PASS",
                              "; ".join(bad) if bad else
@@ -668,12 +688,15 @@ def main():
             results["inj-partial"] = {"pin_vs_flat": cf, "pin_vs_full": cfull}
 
     # ---------------- summary ----------------
-    import subprocess as _sp
+    for row in results.values():
+        if row.get("refreshed_on_current_core") is not False:
+            row["core_sha256"] = cur_core
+            row["refreshed_on_current_core"] = True
     summ = {"verdicts": [{"name": n, "status": s, "detail": d}
                          for (n, s, d) in verdicts],
-            "core_sha256": {"rtl/dx7_core.v": core_sha()},
+            "core_sha256": {"rtl/dx7_core.v": cur_core},
             "simulator": {"tool": "verilator",
-                          "version": (_sp.run(["verilator", "--version"],
+                          "version": (subprocess.run(["verilator", "--version"],
                                               capture_output=True, text=True)
                                        .stdout.strip().splitlines()[0])},
             "runs": results,
@@ -689,17 +712,7 @@ def main():
                                 "take days. Elaboration passes; Verilator is the "
                                 "sole executing tool. A test that cannot run is "
                                 "never a pass.")}
-    open(os.path.join(RES, "summary.json"), "w").write(
-        json.dumps(summ, indent=1))
-    fails = 0
-    for (n, s, d) in verdicts:
-        print("%-20s %-11s %s" % (n, s, d))
-        if s not in ("PASS", "NOT_RUN"):
-            fails += 1
-    print("TOTAL %d  PASS %d  FAIL %d" %
-          (len(verdicts), sum(1 for (_, s, _) in verdicts if s == "PASS"),
-           fails))
-    return 1 if fails else 0
+    return summ
 
 if __name__ == "__main__":
     sys.exit(main())

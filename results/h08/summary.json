@@ -58,12 +58,12 @@
   {
    "name": "inj:trunc47",
    "status": "NOT_RUN",
-   "detail": "not re-run on core 72a466283a96 in this refresh; committed f33cecbd evidence retained (['identical', 289276])"
+   "detail": "omitted by --skip-long-inj"
   },
   {
    "name": "inj:f0",
    "status": "NOT_RUN",
-   "detail": "not re-run on core 72a466283a96 in this refresh; committed f33cecbd evidence retained (['identical', 289276])"
+   "detail": "omitted by --skip-long-inj"
   },
   {
    "name": "inj:freshctl",
@@ -83,12 +83,12 @@
   {
    "name": "inj:ovf-combined",
    "status": "PASS",
-   "detail": "rejected write inside a write+status window: the in-window read returns the stale word (ovf=0), the drop survives that consume and reads 1 next, then 0"
+   "detail": "rejected write inside a write+status window: the in-window read returns the stale word (ovf=0), the drop survives that consume and reads 1 next, then 0. A prior drop reads 1 during the next write, 0 on the trailing clocks and 0 on the next poll"
   },
   {
    "name": "inj:partial",
    "status": "NOT_RUN",
-   "detail": "not re-run on core 72a466283a96 in this refresh; committed f33cecbd evidence retained (['identical', 289276])"
+   "detail": "omitted by --skip-long-inj"
   }
  ],
  "core_sha256": {
@@ -114,7 +114,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg4-fb3": {
    "flat_samples": "72319",
@@ -131,7 +133,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg4-fb7": {
    "flat_samples": "72319",
@@ -148,7 +152,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb0": {
    "flat_samples": "72319",
@@ -165,7 +171,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb3": {
    "flat_samples": "72319",
@@ -182,7 +190,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb7": {
    "flat_samples": "72319",
@@ -199,7 +209,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-coarse0": {
    "flat_samples": "72319",
@@ -216,7 +228,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-coarse31": {
    "flat_samples": "72319",
@@ -233,7 +247,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-detune0": {
    "flat_samples": "72319",
@@ -250,7 +266,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-detune14": {
    "flat_samples": "72319",
@@ -267,7 +285,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "Historical measurements retained. Case omitted from this run."
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "dir-base": {
    "pin_vs_flat": [
@@ -298,7 +318,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "carried over from the committed evidence produced on rtl/dx7_core.v f33cecbd...; not re-run on the current core (full-length render; Verilator wall budget of this refresh)"
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "inj-f0": {
    "pin_vs_ctrl": [
@@ -306,7 +328,9 @@
     289276
    ],
    "refreshed_on_current_core": false,
-   "note": "carried over from the committed evidence produced on rtl/dx7_core.v f33cecbd...; not re-run on the current core (full-length render; Verilator wall budget of this refresh)"
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "inj-freshctl": {
    "qreads_f0": [
@@ -322,7 +346,9 @@
     "0xd7100000",
     "0xd7100000",
     "0xd7100000"
-   ]
+   ],
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "refreshed_on_current_core": true
   },
   "inj-ovf": {
    "qreads": [
@@ -892,7 +918,9 @@
     "snap 0xd7100004 1 0 1 0 32 4 32521",
     "snap 0xd7110000 0 0 1 0 32 0 141",
     "snap 0xd7110000 0 0 1 0 32 0 273"
-   ]
+   ],
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "refreshed_on_current_core": true
   },
   "control-ovf-reset-only": {
    "qreads": [
@@ -911,7 +939,9 @@
     "0xd7110000",
     "0xd7110000"
    ],
-   "detail": "reset-only OVERFLOW holds through the consuming read (qread3=0xd7120001): the clear-on-read assertion FAILS on the control as required"
+   "detail": "reset-only OVERFLOW holds through the consuming read (qread3=0xd7120001): the clear-on-read assertion FAILS on the control as required",
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "refreshed_on_current_core": true
   },
   "inj-ovf-combined": {
    "qreads": [
@@ -919,15 +949,24 @@
     "0xd7110000",
     "0xd7120001",
     "0xd7100001",
+    "0xd7100001",
     "0xd7100001"
    ],
    "ureads": [
-    "0xd7140001"
+    "0xd7140001",
+    "0xd7160001"
    ],
    "rejected": [
-    "00 00006465 168 1"
+    "00 00006465 168 1",
+    "00 00006466 168 1"
    ],
-   "held_consume_snapshots": 1
+   "uacks": [
+    "0x00000000",
+    "0x00000000"
+   ],
+   "held_consume_snapshots": 1,
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "refreshed_on_current_core": true
   },
   "inj-partial": {
    "pin_vs_flat": [
@@ -939,7 +978,9 @@
     10048
    ],
    "refreshed_on_current_core": false,
-   "note": "carried over from the committed evidence produced on rtl/dx7_core.v f33cecbd...; not re-run on the current core (two full-length renders; Verilator wall budget)"
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   }
  },
  "chassis_synth": {

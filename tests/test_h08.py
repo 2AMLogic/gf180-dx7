@@ -31,9 +31,12 @@ Covers, per the issue's acceptance:
 Stdlib only.
 """
 
+from contextlib import redirect_stderr
 import hashlib
+import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -79,7 +82,7 @@ INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-ovf-combined",
 def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
-TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "qextended")
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "uack", "qextended")
 
 
 def meta(path):
@@ -221,9 +224,13 @@ class TestH08Evidence(unittest.TestCase):
         # ovf-combined: a drop inside the consuming window survives it
         d = os.path.join(RUNS, "inj-ovf-combined")
         mu = meta(os.path.join(d, "pin.meta"))
-        self.assertEqual(bits(mu["ureads"][0])["ovf"], 0, "stale in-window word")
-        self.assertEqual([bits(q)["ovf"] for q in mu["qreads"][2:4]], [1, 0])
-        self.assertTrue(any(t.startswith("00 00006465") for t in mu["ovfrejs"]))
+        self.assertEqual(mu["ureads"], ["0xd7140001", "0xd7160001"],
+                         "write clocks 1–32 report the prior snapshot")
+        self.assertEqual(mu["uacks"], ["0x00000000", "0x00000000"],
+                         "acknowledgement clocks 49–80 shift zero")
+        self.assertEqual(mu["qreads"][2:5], ["0xd7120001", "0xd7100001", "0xd7100001"])
+        self.assertEqual([t.split()[:2] for t in mu["ovfrejs"]],
+                         [["00", "00006465"], ["00", "00006466"]])
         # partial: pin==flat for the partial vector, != full stream
         d = os.path.join(RUNS, "inj-partial")
         self.assertEqual(cmp16(os.path.join(d, "pin.i32"),
@@ -238,7 +245,8 @@ class TestH08Evidence(unittest.TestCase):
         prior["runs"]["dir-base"]["refreshed_on_current_core"] = True
         prior["runs"]["dir-base"]["core_sha256"] = runner.core_sha()
         with tempfile.TemporaryDirectory() as tmp, (
-            mock.patch.object(runner, "RES", tmp)
+            mock.patch.multiple(runner, RES=tmp, OUT=os.path.join(tmp, "runs"),
+                                BLD=os.path.join(tmp, "build"))
         ), mock.patch.object(sys, "argv", ["probe", "--cases", "", "--skip-inj", "--skip-build"]), (
             mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="Verilator test"))
         ):
@@ -268,12 +276,112 @@ class TestH08Evidence(unittest.TestCase):
         self.assertEqual(summ["iverilog_shadow"], "NOT_RUN")
         self.assertTrue(summ["iverilog_reason"], "NOT_RUN needs a reason")
 
+    def test_retained_injection_provenance(self):
+        summ = self.summary()
+        status = {v["name"]: v["status"] for v in summ["verdicts"]}
+        # ec4c406a is the producing revision for these retained artifacts.
+        original = "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917"
+        for name in ("trunc47", "f0", "partial"):
+            row = summ["runs"]["inj-" + name]
+            if row["refreshed_on_current_core"]:
+                self.assertEqual(row["core_sha256"], summ["core_sha256"]["rtl/dx7_core.v"])
+            else:
+                self.assertEqual(status["inj:" + name], "NOT_RUN")
+                self.assertRegex(row["core_sha256"], r"^[0-9a-f]{64}$")
+                if row.get("source_commit") == "ec4c406ade89318597a0a13fad076f802d307898":
+                    self.assertEqual(row["core_sha256"], original)
+
     def test_report_anchors(self):
         txt = open(REPORT).read()
         for anchor in ("F-I2S-1", "F-I2S-2", "F-OVF-1", "F-STA-1",
                        "F-H07-STALE", "F-I2S-3",
                        "byte-identical", "NOT_RUN"):
             self.assertIn(anchor, txt, "missing report anchor: " + anchor)
+
+
+class TestH08Runner(unittest.TestCase):
+    def setUp(self):
+        from tools import h08_pin_check as runner
+        self.runner = runner
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = root / "runs"
+        self.res = root / "results"
+        # Historical PASS evidence intentionally exists at every published path.
+        shutil.copytree(RUNS, self.out)
+        self.res.mkdir()
+        self.summary = self.res / "summary.json"
+        shutil.copyfile(SUMMARY, self.summary)
+        self.enterContext(mock.patch.multiple(runner, OUT=str(self.out),
+                                              RES=str(self.res), BLD=str(root / "build")))
+
+    def run_with(self, *args):
+        with mock.patch.object(sys, "argv", ["probe", "--skip-build", *args]):
+            return self.runner.main()
+
+    def test_silent_clean_binaries_cannot_credit_a_previous_dir_base(self):
+        err = io.StringIO()
+        with mock.patch.multiple(self.runner, FLAT="/usr/bin/true", PIN="/usr/bin/true"), redirect_stderr(err):
+            self.assertEqual(self.run_with("--cases", "dir-base", "--skip-inj"), 1)
+        self.assertIn("dir-base/flat.i32: bench did not complete", err.getvalue())
+        self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_failed_control_cannot_reuse_a_passing_trace(self):
+        runner = self.runner
+        real_run = subprocess.run
+
+        def simulate(cmd, **kwargs):
+            control = cmd[0] == runner.PIN_CTL
+            if control and not writes_before_exit:
+                return real_run(cmd, **kwargs)
+            # Supply completed clean runs so execution reaches the failed mutant.
+            args = dict(arg[1:].split("=", 1) for arg in cmd[1:])
+            for key in ("actual", "meta"):
+                dest = Path(kwargs["cwd"]) / args[key]
+                self.assertFalse(dest.exists())
+                source = self.out / ("inj-ovf/control-reset-only" if control else dest.parent.name)
+                shutil.copyfile(source / dest.name, dest)
+            samples = (Path(kwargs["cwd"]) / args["actual"]).stat().st_size // 4
+            return subprocess.CompletedProcess(cmd, 1 if control else 0, f"DONE samples={samples}\n")
+
+        for writes_before_exit in (False, True):
+            with self.subTest(control_wrote_complete_files=writes_before_exit):
+                err = io.StringIO()
+                with mock.patch.object(runner, "PIN_CTL", "/usr/bin/false"), (
+                    mock.patch.object(subprocess, "run", side_effect=simulate)
+                ), redirect_stderr(err):
+                    self.assertEqual(self.run_with("--cases", "", "--skip-long-inj"), 1)
+                self.assertIn("control-reset-only/pin.i32: bench did not complete (exit 1)", err.getvalue())
+                self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_done_without_a_complete_sample_file_is_rejected(self):
+        def truncated_output(cmd, **kwargs):
+            args = dict(arg[1:].split("=", 1) for arg in cmd[1:])
+            root = Path(kwargs["cwd"])
+            (root / args["meta"]).write_text("samples 2\n")
+            (root / args["actual"]).write_bytes(bytes(4))
+            return subprocess.CompletedProcess(cmd, 0, "DONE samples=2\n")
+
+        err = io.StringIO()
+        with mock.patch.object(subprocess, "run", side_effect=truncated_output), redirect_stderr(err):
+            self.assertEqual(self.run_with("--cases", "dir-base", "--skip-inj"), 1)
+        self.assertIn("expected fresh metadata and 2 i32 samples", err.getvalue())
+        self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_skipping_injections_preserves_the_actual_producing_pin(self):
+        prior = json.loads(self.summary.read_text())
+        # Model a later successful rerun of just f0 on a new pin.
+        prior["runs"]["inj-f0"] = {"core_sha256": self.runner.core_sha(),
+                                   "refreshed_on_current_core": True}
+        self.summary.write_text(json.dumps(prior))
+        with mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="Verilator test")):
+            self.assertEqual(self.run_with("--cases", "", "--skip-inj"), 0)
+        summ = json.loads(self.summary.read_text())
+        statuses = {v["name"]: v["status"] for v in summ["verdicts"]}
+        for name in ("trunc47", "f0", "partial"):
+            row = summ["runs"]["inj-" + name]
+            self.assertEqual(row["core_sha256"], prior["runs"]["inj-" + name]["core_sha256"])
+            self.assertFalse(row["refreshed_on_current_core"])
+            self.assertEqual(statuses["inj:" + name], "NOT_RUN")
 
 
 class TestH08Catalog(unittest.TestCase):

@@ -235,11 +235,17 @@ module dx7_core (
     // =====================================================================
     // SPI slave: two-flop syncs, 48-bit frames (H03 4.2/4.3)
     // =====================================================================
-    reg sck_s1, sck_s2, sck_d;
+    reg sck_s1, sck_tx, sck_s2, sck_d;
+    // The second sampler uses the opposite edge of the same core clock.
+    // With two clocks per SCK half-period its output selects MISO at
+    // least half a core cycle before the next host sampling edge. RX
+    // retimes that level on the original positive-edge sampling grid.
+    always @(negedge clk)
+        sck_tx <= sck_s1;
     reg mosi_s1, mosi_s2;
     reg cs_s1, cs_s2, cs_d;
     always @(posedge clk) begin
-        sck_s1  <= spi_sck;   sck_s2  <= sck_s1;  sck_d <= sck_s2;
+        sck_s1  <= spi_sck;   sck_s2  <= sck_tx;  sck_d <= sck_s2;
         mosi_s1 <= spi_mosi;  mosi_s2 <= mosi_s1;
         cs_s1   <= spi_cs_n;  cs_s2   <= cs_s1;   cs_d  <= cs_s2;
     end
@@ -269,16 +275,27 @@ module dx7_core (
     wire [31:0] status_real = {8'hD7, 4'h1, st_overrun, skid_nonempty,
                                ovf_nxt, st_fresh, frame_ctr};
 
+    // Prepare the next bit while synchronized SCK is high. Its falling
+    // transition selects that bit after the two sync flops, without a
+    // third clock of edge-detector latency. Each mux input is updated
+    // only while the other drives the pad during a mode-0 transfer.
     reg [31:0] miso_sh;
+    reg        miso_next;
     always @(posedge clk) begin
-        if (rst)
-            miso_sh <= 32'h0;
-        else if (cs_fall)
-            miso_sh <= status_real;
-        else if (sck_fall && !cs_s2)
-            miso_sh <= {miso_sh[30:0], 1'b0};
+        if (rst) begin
+            miso_sh   <= 32'h0;
+            miso_next <= 1'b0;
+        end else if (cs_fall) begin
+            miso_sh   <= status_real;
+            miso_next <= status_real[31];
+        end else if (!cs_s2) begin
+            if (sck_rise)
+                miso_next <= miso_sh[30];
+            if (sck_fall)
+                miso_sh <= {miso_sh[30:0], 1'b0};
+        end
     end
-    assign spi_miso = miso_sh[31];
+    assign spi_miso = sck_tx ? miso_sh[31] : miso_next;
 
     reg [47:0] shift_in;
     reg [5:0]  bit_cnt;

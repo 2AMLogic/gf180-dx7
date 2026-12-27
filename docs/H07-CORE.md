@@ -7,7 +7,7 @@ RTL: `rtl/dx7_core.v` · Bench: `rtl/tb_dx7_core.v` · Conformance:
 `tests/test_h07.py`
 
 > **DR-0016.** Full H07 agreement and mapped-area evidence
-> are STALE for the `72a46628…` core. The current-pin H07 stress report
+> are STALE for the `d26e8bad…` core. The current-pin H07 stress report
 > records four PASS cases.
 
 **Historical claim on the pre-synthesis RTL:** the

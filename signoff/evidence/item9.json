@@ -52,7 +52,7 @@
         "role": "testbench",
         "path": "rtl/tb_synth_top.v",
         "passed": true,
-        "content_hash": "sha256:2c4672b668a5c9a9ace6f45a0368b4247fd74f57ad8d4da336c6673f6ece2640"
+        "content_hash": "sha256:82d2b32752a66d56816f262f464513b317f98b6b4326d358f82169c5b4b928bb"
       },
       {
         "check": "command",

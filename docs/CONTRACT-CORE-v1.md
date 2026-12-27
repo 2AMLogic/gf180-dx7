@@ -19,7 +19,7 @@
   `evidence/h02-storage-probe/`); N01 §6/§7 schedule and storage facts; N03
   envelope cadence facts; D01 clock/board constraints; D00 decisions
   (`docs/DECISIONS-v1.md`); as-built SPI/skid/event-queue/allocator RTL
-  (`rtl/dx7_core.v`, `72a466283a96…`), supplied host (`src/gf180_dx7/host.py`,
+  (`rtl/dx7_core.v`, `d26e8bad3efb…`), supplied host (`src/gf180_dx7/host.py`,
   `4e7457a8…`), and SPI admission probe (`evidence/h03-event-admission/`).
 - **Claim boundary:** planning verdicts, STALE dispositions, and measured RTL
   probe coverage are reported separately. All-input RTL deadline has
@@ -96,8 +96,8 @@ sample = **6,144 operator evaluations per frame** =
 
 | Clock | clk/sample | clk/frame | op-loop floor share | all-in clk/eval | planning disposition (§2) |
 |---|---:|---:|---:|---:|---|
-| 12.288 MHz (fallback) | 256 | 16,384 | 6,144/16,384 = 37.5% | 2.667 | **FAIL** (16/16/16, host, and raw wire) |
-| 24.576 MHz (**design point**) | 512 | 32,768 | 6,144/32,768 = 18.75% | 5.333 | **FAIL** all-admissible raw wire; **PASS** 16/16/16 & supplied host |
+| 12.288 MHz (fallback) | 256 | 16,384 | 6,144/16,384 = 37.5% | 2.667 | **FAIL** 16/16/16 and raw wire. Direct supplied host **NO_VERDICT** |
+| 24.576 MHz (**design point**) | 512 | 32,768 | 6,144/32,768 = 18.75% | 5.333 | **FAIL** all-admissible raw wire. **PASS** 16/16/16. Direct supplied host **NO_VERDICT** |
 
 The op-loop-only minimum clock is 4.608 MHz (1 clk/eval measured by H01).
 24.576 MHz remains the selected design point (DR-0008); no physical timing
@@ -322,7 +322,8 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
   (DR-0016, #350).** A status read is exactly 32 clocks with F=0 since CS
   assertion or the last complete word. In a combined 48-bit write and
   32-clock acknowledgement under one CS assertion, the host must save MISO
-  on clocks 1–32 of the write. Clocks 49–80 shift zero. CS release
+  on physical SCK rising edges 1–32 of the write, including at the maximum
+  clock rate with two core clocks per half-period. Clocks 49–80 shift zero. CS release
   acknowledges the status captured during the write. An interrupted F=1 write or a
   40-clock F=0 poll preserves the flag. Under the F-STA-1 snapshot rule,
   the read returning 1 keeps its captured word while the next snapshot shows
@@ -405,7 +406,7 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
 | `pitch_mod_unit` | Freqlut, LFO, PM/AM application; DEC-023 single application | core clock; control-tail window; LFO init per DEC-020 | `params_valid` → freq/gain committed before `go` | `ev-pitch-bend-up/down/center`, `perf-transpose-12`, `lfo-pm-sens7`, `lfo-wave1`, `lfo-wave5`, `lfo-delay99`, `ampmod-ams3`, `peg-up`, `kbd-right-c3`, `bd-coarse0/31`, `bd-detune0/14`, `bd-fine99`, `bd-rs3`, `vel-kvs7-30`, `vel-kvs0-127`, `osc-keysync0` |
 | `algorithm_router` | 32 algorithms, Mark I gate (16284), feedback incl. algo 4/6 serial (+2 shift) | core clock (wiring + compares) | per-eval in/out with op pipeline | `alg-05/16/31`, `alg4-fb0/3/7`, `alg6-fb0/3/7`; N08 `broken_feedback` mutation control |
 | `mixer` | per-note convert + unclamped ≥20-bit mix (NUM-010 proof) | core clock; accumulator cleared per note-sample | note accumulator in; frame mix out | `ev-sum-15` (sums past per-note rails), `ev-all-sound-off`, `ev-all-notes-off`; `voice_sum_order_swap` mutation control |
-| `spi_ctl` | SPI slave, 48-bit frames, skid queue, continuous drain, status word | core clock; pins through 2-flop syncs; pad reset only | `wr_valid`/`wr_addr`/`wr_data`; MISO status at CS_N fall | pin-to-acceptance + drain-order bench; event traces reproduced in order (`dir-base`, `ev-repeated-note`, `perf-transpose-12`) |
+| `spi_ctl` | SPI slave, 48-bit frames, skid queue, continuous drain, status word | core clock; pins through 2-flop syncs; pad reset only | `wr_valid`/`wr_addr`/`wr_data`; previous CS_N-release status sampled on rising SCK | pin-to-acceptance + drain-order bench; event traces reproduced in order (`dir-base`, `ev-repeated-note`, `perf-transpose-12`) |
 | `i2s_tx` | I2S transmitter, BCLK/LRCLK from counter bits, 1 load/sample | core clock; pad reset | sample-load handshake | decoded-wire vs model bench; H07/H09 latency measurement |
 
 ## 6. STALE rules and DR-0015 / DR-0016 evidence disposition
@@ -422,7 +423,7 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
     whole-period bound and does not cover 169 arbitrary-phase completions or
     194 raw-wire `EA_NOTEON` strikes. H07's **RTL-vs-frozen-model PCM
     bit-exactness** across its 34 vectors is unaffected (`rtl/dx7_core.v`
-    was unchanged at `f33cecbd…`; since #350 the core is `72a466283a96…` and
+    was unchanged at `f33cecbd…`; since #350 the core is `d26e8bad3efb…` and
     H07's bit-exactness evidence is STALE pending the DR-0016 refreeze).
   - **H08 pin burst-bound citations (`docs/H08-PIN.md`, `tests/test_h08.py`) —
     `STALE`:** citations treating H03 §4.2's 168-period bound as unoverflowable
@@ -432,15 +433,16 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
   - **H01, H02, H04, H05, H06 slice evidence — unaffected** (`sha256` anchors
     verified; standalone slice timings remain slice bounds, not an integrated
     all-input WCET proof).
-- **DR-0016 STALE disposition (#350, core `72a466283a96…`):**
+- **DR-0016 STALE disposition (#350, core `d26e8bad3efb…`):**
   - **Both DR-0015 interface conformance FAILs are closed** by the RTL change
     (`rtl/dx7_core.v` is no longer `f33cecbd…`); the H03 probe (13 runs plus
     the three drain-until-empty control runs) and the H08 `ovf` /
     `ovf-combined` injections are refreshed on the new core, with the
     `-DH08_MUTATE_OVF_RESET_ONLY` control failing as required.
-  - On the revised core, the Icarus functional report records 23 passing
-    cases and both required controls detect sample divergence. The H07
-    stress report records four passing Verilator cases. The core contract
+  - The 23-case Icarus functional report at commit `abdb6e9` covers core
+    `72a46628…`. Its result is **STALE** for the mode-0 timing revision
+    until the complete run is reproduced on that pin. The refreshed H07
+    stress report records four passing Verilator cases on `d26e8bad…`. The core contract
     binds the full H07 report to its DR-0012 fingerprint with a **STALE**
     disposition for the DR-0016 fingerprint. A current H07 PASS requires
     two clean runs of all 34 cases. H07 synthesis, cone equivalence, mapped

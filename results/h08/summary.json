@@ -1,6 +1,11 @@
 {
  "verdicts": [
   {
+   "name": "case:dir-base",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
    "name": "case:alg4-fb0",
    "status": "NOT_RUN",
    "detail": "omitted from --cases"
@@ -51,11 +56,6 @@
    "detail": "omitted from --cases"
   },
   {
-   "name": "case:dir-base",
-   "status": "PASS",
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical"
-  },
-  {
    "name": "inj:trunc47",
    "status": "NOT_RUN",
    "detail": "omitted by --skip-long-inj"
@@ -92,13 +92,31 @@
   }
  ],
  "core_sha256": {
-  "rtl/dx7_core.v": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca"
+  "rtl/dx7_core.v": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
  },
  "simulator": {
   "tool": "verilator",
   "version": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20261222"
  },
  "runs": {
+  "dir-base": {
+   "pin_vs_flat": [
+    "identical",
+    289276
+   ],
+   "pin_vs_committed_golden": [
+    "identical",
+    289276
+   ],
+   "pin_samples": "72319",
+   "flat_samples": "72319",
+   "pin_overrun": "0",
+   "pin_overflow": "0",
+   "pin_qread_last": "0xd7100025",
+   "refreshed_on_current_core": false,
+   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "note": "omitted from --cases"
+  },
   "alg4-fb0": {
    "flat_samples": "72319",
    "pin_overflow": "0",
@@ -289,23 +307,6 @@
    "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
    "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
-  "dir-base": {
-   "pin_vs_flat": [
-    "identical",
-    289276
-   ],
-   "pin_vs_committed_golden": [
-    "identical",
-    289276
-   ],
-   "pin_samples": "72319",
-   "flat_samples": "72319",
-   "pin_overrun": "0",
-   "pin_overflow": "0",
-   "pin_qread_last": "0xd7100025",
-   "refreshed_on_current_core": true,
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca"
-  },
   "inj-trunc47": {
    "frc_ctrl": 48,
    "frc_trunc": 48,
@@ -347,7 +348,7 @@
     "0xd7100000",
     "0xd7100000"
    ],
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "refreshed_on_current_core": true
   },
   "inj-ovf": {
@@ -919,7 +920,7 @@
     "snap 0xd7110000 0 0 1 0 32 0 141",
     "snap 0xd7110000 0 0 1 0 32 0 273"
    ],
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "refreshed_on_current_core": true
   },
   "control-ovf-reset-only": {
@@ -940,7 +941,7 @@
     "0xd7110000"
    ],
    "detail": "reset-only OVERFLOW holds through the consuming read (qread3=0xd7120001): the clear-on-read assertion FAILS on the control as required",
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "refreshed_on_current_core": true
   },
   "inj-ovf-combined": {
@@ -965,7 +966,7 @@
     "0x00000000"
    ],
    "held_consume_snapshots": 1,
-   "core_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "refreshed_on_current_core": true
   },
   "inj-partial": {
@@ -991,5 +992,5 @@
  },
  "iverilog_elaboration": "PASS (re-verified 2026-09-23, this host): iverilog 13.0 (homebrew) elaborates the full pin set (dx7_core + env_unit + alg_router + synth_top + tb_synth_top, -g2012) at rc=0 to a valid vvp binary; only the known sized hex-constant warnings. The earlier 'codegen crash' observation (prior session record) did not reproduce.",
  "iverilog_shadow": "NOT_RUN",
- "iverilog_reason": "Icarus shadow execution is not viable for the 16-case matrix in budget: measured vvp throughput - a 2688-sample (42-frame) prefix of one case was still incomplete after 25 minutes (killed; the same prefix runs in seconds under Verilator), so the full matrix under vvp would take days. Elaboration passes; Verilator is the sole executing tool. A test that cannot run is never a pass."
+ "iverilog_reason": "This runner uses Verilator for the matrix. The full Icarus matrix exceeds the playback budget. The focused four-state status, retry and phase regressions run in tests/test_spi_mode0.py."
 }

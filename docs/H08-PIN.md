@@ -6,7 +6,7 @@
 > `docs/decision-records/0011-*`), and again to the widened-`exp_t*`
 > revision `f33cecbd…` (issue #98, see `docs/decision-records/0012-*`),
 > and on 2026-12-27 to the DEC-014 commit-set / clear-on-read revision
-> `72a46628…` (issue #350, see `docs/decision-records/0016-*`). The H08
+> `d26e8bad…` (issue #350, see `docs/decision-records/0016-*`). The H08
 > evidence below remains the historical record of the chassis on the
 > pre-refreeze core except where marked "refreshed on #350". The
 > [run summary](../results/h08/summary.json) lists which matrix cases and
@@ -30,17 +30,32 @@ control. A failed simulation exits nonzero and preserves the published run.
 
 The reference point for the original decision and its probe hashes is
 [DR-0016 at b2a4efa](https://github.com/2AMLogic/gf180-dx7/blob/b2a4efa641b0dfecc3196fa9cbaddda7d19cde6c/docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md).
-The following files identify the subsequent replay that samples both MISO
-phases. Its `dir-base` case compared 72,319 samples across pin, flat and
-committed golden. The summary identifies every omitted run.
+The following files identify the replay at physical rising SCK edges. The
+standalone poll and both phases of the combined transfer use 50% duty
+cycle at the maximum SCK rate. The summary identifies every omitted run.
+
+Run `python3 -m unittest tests.test_spi_mode0` for the four-state Icarus
+13.0 replay. The standalone host captured `0xd7120001` on the first
+32-clock poll after the drop and `0xd7100001` on the next. The combined
+host captured `0xd7160001` during a write with OVERFLOW pending, then
+zero during its trailing acknowledgement. The rejected note-on and its
+single later pop both decoded to address `00`, payload `00006464`.
+Restoring the reviewed shifter alone yielded `0xeb890000` on the first
+poll. Restoring the reviewed address select alone yielded rejection
+address `xx` and pop address `Xx`.
+
+The pad-only phase probe checks each MISO bit 1 ns before and on the
+physical SCK rising edge. It exercises standalone and combined transfers
+at ten offsets across a 10 ns reference period, at both `f_core/4` and
+`f_core/8`. Physical setup and hold timing on silicon remains unmeasured.
 
 | Replay input or output | SHA-256 |
 |---|---|
-| `rtl/tb_synth_top.v` | `2c4672b668a5c9a9ace6f45a0368b4247fd74f57ad8d4da336c6673f6ece2640` |
-| `tools/h08_pin_check.py` | `46b13055cafa8c2e1b25536c34f05deee42922cbc17828ed7810c5f19f5c9810` |
+| `rtl/tb_synth_top.v` | `82d2b32752a66d56816f262f464513b317f98b6b4326d358f82169c5b4b928bb` |
+| `tools/h08_pin_check.py` | `c5dc4c27c876bf9fd529d7255a7756ed36319d83a4eb33a3848b69ace64ec875` |
 | `evidence/h08-pin/runs/inj-ovf-combined/vec.txt` | `4c9b77b2637ff8162c1c4e1b2f12d3eb30f0f00d9e5af15edfc0d9044f62a572` |
-| `evidence/h08-pin/runs/inj-ovf-combined/pin.meta` | `c74bb08c961f8b6b5f494fa1a50f74877cf8f8a6eb9e8f69a4a36731ee66a00a` |
-| `results/h08/summary.json` | `faae6cd0e705b7843109190f28bc0e48227844de2a9faf88aa1810360e85e844` |
+| `evidence/h08-pin/runs/inj-ovf-combined/pin.meta` | `a20ca75ac9966d99a2eced4234cfbba315881dc849e09210142e5b5024b1fd43` |
+| `results/h08/summary.json` | `3aa7fc85ee48dcaac736d1855182649f9901b79aef196c34f0a527bc58c6f069` |
 
 ## Scope and shape of the change
 
@@ -221,7 +236,7 @@ remains the H08 pin-capture measurements recorded here). No synthesis,
 timing, DAC/hardware playback, or audio-quality claim is made.
 
 **Known-stale comments in the pinned core (issue #118).** `rtl/dx7_core.v`
-is hash-pinned (sha256 `72a46628…`, DR-0016; `f33cecbd…` at DR-0012) and its
+is hash-pinned (sha256 `d26e8bad…`, DR-0016; `f33cecbd…` at DR-0012) and its
 I2S comments were deliberately left untouched through the #350 interface
 change, so they still describe the superseded geometry.
 They are known to be wrong; this section and §5 of
@@ -358,8 +373,8 @@ semantics are sibling-specific and were **not** imported — catalog
 note on the `synth-top-chassis` component):
 
 - **Frame:** 48-bit `{F, 6'b0, SEC, ADDR[7:0], DATA[31:0]}`, MSB-first,
-  latched on the 48th SCK rising edge (`cs_n` falling loads the status
-  word onto MISO for the next read). Mode-0 shape (SCK idle-low,
+  latched on the 48th SCK rising edge. The preceding CS release saves the
+  status word returned by the next transaction. Mode-0 shape (SCK idle-low,
   sample on the rising edge), matching the spec-0007 transport; the
   bench drives it timing-true so the phase law is exercised, not
   assumed.
@@ -403,7 +418,9 @@ note on the `synth-top-chassis` component):
 
 ## Tooling / environment
 
-- Verilator 5.052 is the sole **executing** tool. Icarus: the earlier
+- The historical full matrix used Verilator 5.052. The DR-0016 replay
+  uses Verilator 5.050 and the focused four-state tests use Icarus 13.0.
+  The earlier
   session record claimed iverilog (13.0 stable and 14.0-devel) crashed
   in codegen on `dx7_core` elaboration; **that did not reproduce on
   this host (2026-09-23 re-check)** — `iverilog -g2012 -o x.vvp

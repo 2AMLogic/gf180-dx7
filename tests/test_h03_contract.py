@@ -771,6 +771,13 @@ class TestDocLockstep(unittest.TestCase):
         self.assertIn("NO_VERDICT", self.doc)
         self.assertIn("NOT_RUN", self.doc)
 
+    def test_clock_target_table_reports_direct_host_verdicts(self):
+        table = self.doc.split("## 1. Frame and clock targets", 1)[1].split("## 2.", 1)[0]
+        verdicts = self.spec["evidence_disposition"]["planning_verdicts"]
+        for mhz, key in (("12.288", "12m288"), ("24.576", "24m576")):
+            row, = (line for line in table.splitlines() if line.startswith(f"| {mhz} MHz"))
+            self.assertIn(f"Direct supplied host **{verdicts[key + '_supplied_host']}**", row)
+
     def test_modules_and_n08_conformance_cases_exist(self):
         bundled = {
             name[:-4] for name in os.listdir(VECTORS_DIR) if name.endswith(".f32")

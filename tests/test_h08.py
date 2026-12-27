@@ -64,7 +64,7 @@ BIN = os.path.join(REPO, "build", "h08", "simtbA.obj", "simtbA")
 # results/h08/summary.json); the pin here tracks the current revision.
 CORE_SHA = {
     "rtl/dx7_core.v":
-        "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+        "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
     "rtl/env_unit.v":
         "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
     "rtl/alg_router.v":

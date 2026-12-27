@@ -52,7 +52,7 @@
   }
  },
  "latency_contract": "H03 section 4.5: [(64-p), (64-p)+65]",
- "rtl_sha256": "acf31d1430bd0b22e85d374ed7d99c5562d8a2000e102d49deef77a75418cdef",
+ "rtl_sha256": "86cf92a74fe71059af77b5a745281bad1970ee52edc8ee8462f78743f59ddcfa",
  "tag": "dr0016-stress",
  "tool": "verilator"
 }

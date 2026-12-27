@@ -6,11 +6,11 @@
   "simulator": {
     "tool": "verilator",
     "version": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20261222",
-    "build_command": "verilator --binary --timing -j 16 -Wno-fatal --timescale-override 1ns/1ps --Mdir build/h03-admission --top-module tb_event_admission rtl/dx7_core.v rtl/env_unit.v rtl/alg_router.v evidence/h03-event-admission/tb_event_admission.sv",
-    "control_build_command": "verilator --binary --timing -j 16 -Wno-fatal --timescale-override 1ns/1ps --Mdir build/h03-admission-ctl --top-module tb_event_admission -DH03_MUTATE_DRAIN_UNTIL_EMPTY rtl/dx7_core.v rtl/env_unit.v rtl/alg_router.v evidence/h03-event-admission/tb_event_admission.sv"
+    "build_command": "verilator --binary --timing -j 3 -Wno-fatal --timescale-override 1ns/1ps --Mdir build/h03-admission --top-module tb_event_admission rtl/dx7_core.v rtl/env_unit.v rtl/alg_router.v evidence/h03-event-admission/tb_event_admission.sv",
+    "control_build_command": "verilator --binary --timing -j 3 -Wno-fatal --timescale-override 1ns/1ps --Mdir build/h03-admission-ctl --top-module tb_event_admission -DH03_MUTATE_DRAIN_UNTIL_EMPTY rtl/dx7_core.v rtl/env_unit.v rtl/alg_router.v evidence/h03-event-admission/tb_event_admission.sv"
   },
   "source_sha256": {
-    "rtl/dx7_core.v": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+    "rtl/dx7_core.v": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
     "rtl/env_unit.v": "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
     "rtl/alg_router.v": "dda373aa918c0d6b5248b27902b8a127143daea28e69b7b63739779a7b2c467d",
     "src/gf180_dx7/host.py": "4e7457a852227afd66f0502bfbe85dd92955144e232274a0063958261d3022fc",

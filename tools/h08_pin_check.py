@@ -59,13 +59,13 @@ Model (per issue #30 acceptance + docs/H08-PIN.md):
               partial    first half of a patch block + commit: partial
                          image must be observable (stream differs from
                          full) and pin/flat must stay identical.
-  Icarus shadow: NOT_RUN in this environment (iverilog 13.0 / 14.0-devel
-  crash in codegen on dx7_core elaboration — documented in the summary;
-  a test that cannot run is never a pass).
+  The full Icarus shadow matrix is NOT_RUN. tests/test_spi_mode0.py
+  executes the focused pin and phase regressions under four-state Icarus.
 
 Usage:  python3 tools/h08_pin_check.py [--cases C1,C2] [--skip-inj]
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H07 = os.path.join(ROOT, "evidence", "h07-core", "runs")
@@ -149,17 +149,18 @@ def parse_meta(path):
     for k in TRACE_KEYS:
         m[k + "s"] = []
     if os.path.exists(path):
-        for line in open(path):
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            k, _, v = line.partition(" ")
-            if k == "qread":
-                m["qreads"].append(v)
-            elif k in TRACE_KEYS:
-                m[k + "s"].append(v)
-            else:
-                m[k] = v
+        with open(path) as stream:
+            for line in stream:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                k, _, v = line.partition(" ")
+                if k == "qread":
+                    m["qreads"].append(v)
+                elif k in TRACE_KEYS:
+                    m[k + "s"].append(v)
+                else:
+                    m[k] = v
     return m
 
 
@@ -277,10 +278,12 @@ def run_checks(args, cases, prev, cur_core, stage):
         shutil.copy(hvec, os.path.join(r, "vector.txt"))
         shutil.copy(g, os.path.join(r, "golden-committed.i32"))
 
-        fout = run_sim(FLAT, hvec, os.path.join(r, "flat.i32"),
-                       os.path.join(r, "flat.meta"))
-        pout = run_sim(PIN, hvec, os.path.join(r, "pin.i32"),
-                       os.path.join(r, "pin.meta"))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            flat = pool.submit(run_sim, FLAT, hvec, os.path.join(r, "flat.i32"),
+                               os.path.join(r, "flat.meta"))
+            pin = pool.submit(run_sim, PIN, hvec, os.path.join(r, "pin.i32"),
+                              os.path.join(r, "pin.meta"))
+            fout, pout = flat.result(), pin.result()
         open(os.path.join(r, "log-flat.txt"), "w").write(fout)
         open(os.path.join(r, "log-pin.txt"), "w").write(pout)
 
@@ -492,6 +495,8 @@ def run_checks(args, cases, prev, cur_core, stage):
             if st[1]["fresh"] != 1 or st[1]["ovf"] != 0:
                 bad.append("post-reset status not fresh/clean: %s" % mo["qreads"][1])
             # clear-on-read: 1 on the first read after the drop, 0 on the next
+            if mo["qreads"][2:4] != ["0xd7120001", "0xd7100001"]:
+                bad.append(f"standalone rising-edge status words: {mo['qreads'][2:4]}")
             if st[2]["ovf"] != 1:
                 bad.append("OVERFLOW not set after the forced drop: %s" % mo["qreads"][2])
             if st[3]["ovf"] != 0:
@@ -543,7 +548,7 @@ def run_checks(args, cases, prev, cur_core, stage):
                 bad.append("missing retained OVERFLOW after %d-bit write" % length)
         extended = [q.split() for q in mo["qextendeds"]]
         if (len(extended) != 1 or extended[0][0] != "40"
-                or status_bits(extended[0][1])["ovf"] != 1
+                or extended[0][1] != "0xd7120001"
                 or not any(x["bit_cnt"] == 40 and x["st_read"] == 0
                            and x["ovf_before"] == x["ovf_nxt"] == 1 for x in snaps)):
             bad.append("40-clock F=0 poll did not return and retain OVERFLOW")
@@ -617,13 +622,12 @@ def run_checks(args, cases, prev, cur_core, stage):
         open(os.path.join(r, "log.txt"), "w").write(pout)
         mu = parse_meta(os.path.join(r, "pin.meta"))
         su = [status_bits(q) for q in mu["qreads"]]
-        uu = [status_bits(q) for q in mu["ureads"]]
         snapsu = snaps_of(mu)
         bad = []
         if mu.get("overrun") != "0":
             bad.append("st_overrun forensic: %s" % mu.get("overrun"))
-        if [word["ovf"] for word in uu] != [0, 1]:
-            bad.append("write clocks did not report the two pre-transaction OVERFLOW states: %s"
+        if mu["ureads"] != ["0xd7140001", "0xd7160001"]:
+            bad.append("combined rising-edge status words differ: %s"
                        % (mu["ureads"],))
         if len(su) < 4 or su[2]["ovf"] != 1 or su[3]["ovf"] != 0:
             bad.append("drop during the consuming transaction not reported next then cleared: %s"
@@ -703,15 +707,10 @@ def run_checks(args, cases, prev, cur_core, stage):
             "chassis_synth": prev.get("chassis_synth", "NOT_RUN"),
             "iverilog_elaboration": prev.get("iverilog_elaboration", "NOT_RUN"),
             "iverilog_shadow": "NOT_RUN",
-            "iverilog_reason": ("Icarus shadow execution is not viable for the "
-                                "16-case matrix in budget: measured vvp "
-                                "throughput - a 2688-sample (42-frame) prefix of "
-                                "one case was still incomplete after 25 minutes "
-                                "(killed; the same prefix runs in seconds under "
-                                "Verilator), so the full matrix under vvp would "
-                                "take days. Elaboration passes; Verilator is the "
-                                "sole executing tool. A test that cannot run is "
-                                "never a pass.")}
+            "iverilog_reason": ("This runner uses Verilator for the matrix. The "
+                                "full Icarus matrix exceeds the playback budget. "
+                                "The focused four-state status, retry and phase "
+                                "regressions run in tests/test_spi_mode0.py.")}
     return summ
 
 if __name__ == "__main__":

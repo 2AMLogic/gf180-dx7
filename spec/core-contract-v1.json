@@ -51,7 +51,7 @@
     "h03_admission_probe": {
       "rtl_core": {
         "path": "rtl/dx7_core.v",
-        "sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca"
+        "sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
       },
       "host_module": {
         "path": "src/gf180_dx7/host.py",
@@ -63,7 +63,7 @@
       },
       "probe_results": {
         "path": "evidence/h03-event-admission/results.json",
-        "sha256": "a39fbf8be17befad9b88c9c8ee5a78492ab90d04dcdf73ddb8551128575617f4"
+        "sha256": "b1de961348fb3c5dc03364aca23d231e2105dc04f0e3492b0bb5ba57c7566c4e"
       }
     }
   },
@@ -555,7 +555,7 @@
       "commit_boundary": "PASS (DR-0016, #350; evidence/h03-event-admission/results.json commit_boundary_exercised_24m576). 13 Verilator 5.050 probes at 24.576 MHz: no accepted same-frame arrival is applied in its own frame (frame 4 of carry_replenish_337 spends exactly its 168-entry commit set; the former 194 = 168 + 26 early pops is gone), and four tick_edge cases (completion one clock before / on / one clock after frame_tick, and during the drain of a full set) show the first differing compute sample against a control core at sample 0 of the following frame. Negative control -DH03_MUTATE_DRAIN_UNTIL_EMPTY fails the boundary assertion.",
       "overflow_policy": "PASS (DR-0016, #350; evidence/h08-pin/runs/inj-ovf, inj-ovf-combined). A 40-clock F=0 poll returns and preserves a set OVERFLOW; the next 32-clock status read returns 1 and the following read returns 0 without pad reset; a second drop reads 1 again; a rejected write retried by the host is applied exactly once; a drop coincident with (or during) the consuming status read survives it and reads 1 in the next response; pad reset and FRESH re-arm are independent. Negative control -DH08_MUTATE_OVF_RESET_ONLY fails the clear-on-read assertion."
     },
-    "status_read_definition": "The host samples the previous CS-release status snapshot on MISO during clocks 1 through 32 after CS assertion. In a combined 48-bit write plus 32-clock acknowledgement, save this word during the write. MISO shifts zero on clocks 49 through 80. CS release acknowledges the saved word if exactly 32 SCK rising edges have elapsed since CS assertion or the last complete word and the first of those bits was F=0. A standalone 48-bit write preserves OVERFLOW. A drop during the transaction or on CS release stays set in the next snapshot."
+    "status_read_definition": "The host samples the previous CS-release status snapshot on MISO on physical SCK rising edges 1 through 32 after CS assertion, including at SCK = f_core/4 with two core clocks per half-period. In a combined 48-bit write plus 32-clock acknowledgement, save this word during the write. MISO shifts zero on clocks 49 through 80. CS release acknowledges the saved word if exactly 32 SCK rising edges have elapsed since CS assertion or the last complete word and the first of those bits was F=0. A standalone 48-bit write preserves OVERFLOW. A drop during the transaction or on CS release stays set in the next snapshot."
   },
 
   "status_word": {
@@ -744,7 +744,7 @@
     "h07_conformance": {
       "report": "evidence/h07-core/results-dr0012-p2.json",
       "report_rtl_sha256": "45696e3e7f6c9362b7774f99b4ccd14f03363a8dba408d423891ff157a0ec46e",
-      "current_rtl_sha256": "acf31d1430bd0b22e85d374ed7d99c5562d8a2000e102d49deef77a75418cdef",
+      "current_rtl_sha256": "86cf92a74fe71059af77b5a745281bad1970ee52edc8ee8462f78743f59ddcfa",
       "status": "STALE"
     },
     "stale_evidence": [

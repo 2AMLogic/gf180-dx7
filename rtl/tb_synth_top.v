@@ -432,22 +432,31 @@ module tb_synth_top;
     // SPI master, mode 0. 48-bit frame MSB first:
 //   {F(1), 6'b000000, SEC(1), ADDR(8), DATA(32)};
 //   MOSI sampled on SCK rising edges; status is clocked out MSB-first on
-//   SCK falling edges, latched at CS falling edge.
+//   SCK falling edges, from the snapshot at the previous CS release.
 // --------------------------------------------------------------
-    function integer fbit;
+    function fbit;
         input integer bi;
         input f2;
         input sec2;
         input [7:0] a2;
         input [31:0] d2;
+        reg [47:0] frame;
         begin
-            if (bi == 0) fbit = f2;
-            else if (bi <= 6) fbit = 1'b0;
-            else if (bi == 7) fbit = sec2;
-            else if (bi <= 15) fbit = a2[15 - (bi - 8)];
-            else fbit = d2[47 - bi];
+            frame = {f2, 6'b0, sec2, a2, d2};
+            fbit = frame[47 - bi];
         end
     endfunction
+
+    // The host latches the pad on the physical leading edge. At f_core/4
+    // each SCK half-period is two core clocks. Callers supply the low half.
+    task sample_miso(output sampled);
+        begin
+            spi_sck = 1'b1;
+            sampled = spi_miso;
+            #20;
+            spi_sck = 1'b0;
+        end
+    endtask
 
     // All drives land on negedge offset (5+10k ps) so they never race the
     // DUT's posedge sampling; SCK half period 2 clks keeps 40 ps/bit =
@@ -522,6 +531,7 @@ module tb_synth_top;
     task spi_write_read(input sec, input [7:0] a2, input [31:0] d2,
                         output [31:0] w, output [31:0] ack);
         integer bi;
+        reg sampled;
         begin
             w = 32'd0;
             ack = 32'd0;
@@ -533,17 +543,16 @@ module tb_synth_top;
             for (bi = 0; bi < 48; bi = bi + 1) begin
                 spi_mosi = fbit(bi, 1'b1, sec, a2, d2);
                 spi_sck = 1'b0; #20;
-                spi_sck = 1; #23;
-                if (bi < 32) w = {w[30:0], spi_miso};
-                #17;
+                sample_miso(sampled);
+                if (bi < 32) w = {w[30:0], sampled};
             end
             spi_sck = 1'b0;
             spi_mosi = 1'b0;
             #20;
             for (bi = 0; bi < 32; bi = bi + 1) begin
-                spi_sck = 1; #23;
-                ack = {ack[30:0], spi_miso};
-                spi_sck = 0; #17;
+                sample_miso(sampled);
+                ack = {ack[30:0], sampled};
+                #20;
             end
             spi_sck = 1'b0; #20;
             spi_cs_n = 1'b1;
@@ -577,16 +586,11 @@ module tb_synth_top;
         end
     endtask
 
-    // 32-bit status read. DUT semantics (traced, as-built): miso_sh loads
-    // status_real at the CS_N RISING edge (end of the previous transaction,
-    // dx7_core cs_fall detector), so every read returns the word latched at
-    // the end of the PREVIOUS transaction; the first read after reset
-    // returns 0 (F-STA-1). The DUT shifts miso_sh one position per SCK
-    // falling edge (+25 ps); sampling MISO mid SCK-HIGH (at +23 ps) lands
-    // after the previous cycle's shift and before this cycle's shift, so
-    // samples 0..31 are bits 31..0 of the loaded word (MSB first).
+    // A read returns the snapshot from the preceding CS release (F-STA-1).
+    // The first word after pad reset is zero.
     task spi_read_status(input integer clocks, output [31:0] w);
         integer bi;
+        reg sampled;
         begin
             w = 32'd0;
             @(negedge clk);
@@ -595,12 +599,10 @@ module tb_synth_top;
             spi_mosi = 1'b0;
             #20;
             for (bi = 0; bi < clocks; bi = bi + 1) begin
-                spi_sck = 1'b1;
-                #23;                      // SCK high 23 ps, low 17 ps
+                sample_miso(sampled);
                 if (bi < 32)
-                    w = {w[30:0], spi_miso};  // mid-high, pre-shift window
-                spi_sck = 1'b0;
-                #17;
+                    w = {w[30:0], sampled};
+                #20;
             end
             spi_cs_n = 1'b1;
             #20;

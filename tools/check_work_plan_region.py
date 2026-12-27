@@ -105,12 +105,16 @@ def _suffix(pattern, label, required=False):
 _STAGE = (r"(?:held|approved|fix in progress|changes requested|in review|draft"
           r"|unlabeled)")
 _CLOSES = r" — closes #\d+(?:, #\d+)*"
-_OPEN_PR = rf" — open PRs? #\d+ \({_STAGE}\)(?:, #\d+ \({_STAGE}\))*"
+# open_pr_annotation() picks the noun from the list length: "PR" for one
+# entry, "PRs" for two or more.
+_PR_ENTRY = rf"#\d+ \({_STAGE}\)"
+_OPEN_PR = rf" — open (?:PR {_PR_ENTRY}|PRs {_PR_ENTRY}(?:, {_PR_ENTRY})+)"
 HELD = _suffix(r" \*\(held\)\*", "*(held)*")
 # approved_hold_suffix(): the reason is flattened PR-body free text with
 # every `*` stripped (so it cannot end the annotation early) and at most 160
-# characters; it may contain spaces, punctuation and digits.
-HOLD = _suffix(r" \*\(held(?:: [^*]{1,160})?\)\*",
+# characters; it may contain spaces, punctuation and digits, but it is
+# trimmed, so it never starts or ends with whitespace.
+HOLD = _suffix(r" \*\(held(?:: [^*\s](?:[^*]{0,158}[^*\s])?)?\)\*",
                "*(held)* or *(held: <reason>)*")
 HOLD_REQUIRED = (HOLD[0], HOLD[1], True)
 DRAFT = _suffix(r" \*\(draft: not queued\)\*", "*(draft: not queued)*")
@@ -137,10 +141,14 @@ BULLET_SUFFIXES = {
 # Any trailing annotation at all, left on a title after the section's own
 # suffixes are stripped: a second annotation, a renderer suffix the section
 # does not emit or cannot produce (a malformed one included), or any other
-# hand-added " *(...)*".
+# hand-added " *(...)*". The closes and open-PR forms must run to the end of
+# the line: a title may mention "— open PR #402" and carry on in prose. The
+# open-PR form here is looser than the slot (any noun, any stage) so that a
+# malformed annotation is still caught.
 ANNOTATION_RE = re.compile(
     r"(?: \*\([^*]*\)\*| \*\(held.*\)\*"
-    r"| — closes #.*| — open PRs? #.*)$")
+    r"| — closes #\d+(?:, #\d+)*"
+    r"| — open PRs? #\d+ \([^()]*\)(?:, #\d+ \([^()]*\))*)$")
 
 # Backlog Balance row labels, in render_plan_body() order (same source).
 BACKLOG_ROWS = [

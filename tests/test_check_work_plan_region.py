@@ -537,6 +537,42 @@ class CheckWorkPlanRegionTestCase(unittest.TestCase):
             "unrendered annotation")
         self.assertIn("— open PR #396 (merged)", out)
 
+    def test_annotation_like_prose_in_a_title_passes(self):
+        """The renderer copies titles verbatim; only a trailing form is an
+        annotation."""
+        for title in (
+                "Update the release notes — open PR #402 still needs a "
+                "changelog",
+                "Explain why — closes #12 is missing from the body"):
+            with self.subTest(title=title):
+                self.assert_ok(self.run_checker(self.mutated(
+                    "- **#7**: Fix `a*b` routing | table edge case",
+                    f"- **#7**: {title}")))
+
+    def test_open_pr_noun_must_agree_with_the_pr_count(self):
+        for anchor, mutated in (
+                ("open PR #396 (in review)", "open PRs #396 (in review)"),
+                ("open PRs #405 (draft)", "open PR #405 (draft)")):
+            with self.subTest(mutated=mutated):
+                self.assert_fail(
+                    self.run_checker(self.mutated(anchor, mutated)),
+                    "unrendered annotation")
+
+    def test_untrimmed_hold_reason_fails(self):
+        """The renderer trims the reason and emits bare *(held)* when there
+        is none."""
+        for reason in ("   ", " padded", "padded "):
+            with self.subTest(reason=reason):
+                self.assert_fail(
+                    self.run_checker(self.mutated(
+                        "*(held: waiting on ruling (2am#1004))*",
+                        f"*(held: {reason})*")),
+                    "unrendered annotation")
+
+    def test_one_character_hold_reason_passes(self):
+        self.assert_ok(self.run_checker(self.mutated(
+            "*(held: waiting on ruling (2am#1004))*", "*(held: x)*")))
+
     def test_open_pr_blurb_with_200_pr_note_passes(self):
         """The renderer appends the 200-PR read-limit note when its
         inventory hits the limit; that plan is still written."""

@@ -50,14 +50,16 @@ REPORT = os.path.join(REPO, "docs", "H08-PIN.md")
 CATALOG = os.path.join(REPO, "docs", "reuse", "catalog.json")
 BIN = os.path.join(REPO, "build", "h08", "simtbA.obj", "simtbA")
 
-# H07-pinned core: sha256 of the frozen dx7-core revision. Re-freezed twice
-# since the H08 evidence below was produced -- by DR-0011 (2026-09-24, H10
-# single-driver control merge) and by DR-0012 (2026-09-25, issue #98, the
-# exp_t3/t4/t5 term widths). That evidence stays as its historical record;
-# the pin here tracks the current frozen revision.
+# H07-pinned core: sha256 of the frozen dx7-core revision. Re-freezed three
+# times since the H08 evidence below was produced -- by DR-0011 (2026-09-24,
+# H10 single-driver control merge), by DR-0012 (2026-09-25, issue #98, the
+# exp_t3/t4/t5 term widths) and by DR-0016 (2026-12-27, issue #350, the
+# DEC-014 commit set and clear-on-read OVERFLOW). The pre-#350 matrix
+# evidence stays as its historical record (marked NOT re-run in
+# results/h08/summary.json); the pin here tracks the current revision.
 CORE_SHA = {
     "rtl/dx7_core.v":
-        "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+        "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",
     "rtl/env_unit.v":
         "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
     "rtl/alg_router.v":
@@ -69,13 +71,19 @@ CORE_SHA = {
 CASES = ["dir-base", "alg4-fb0", "alg4-fb3", "alg4-fb7",
          "alg6-fb0", "alg6-fb3", "alg6-fb7",
          "bd-coarse0", "bd-coarse31", "bd-detune0", "bd-detune14"]
-INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-partial"]
+INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-ovf-combined",
+       "inj-partial"]
 
 def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread")
+
+
 def meta(path):
     m = {"qreads": []}
+    for k in TRACE_KEYS:
+        m[k + "s"] = []
     for line in open(path):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -83,6 +91,8 @@ def meta(path):
         k, _, v = line.partition(" ")
         if k == "qread":
             m["qreads"].append(v)
+        elif k in TRACE_KEYS:
+            m[k + "s"].append(v)
         else:
             m[k] = v
     return m
@@ -170,19 +180,47 @@ class TestH08Evidence(unittest.TestCase):
         self.assertEqual(bits(mf["qreads"][-1])["fresh"], 1)
         self.assertEqual(bits(mw["qreads"][-1])["fresh"], 0)
         self.assertEqual(mf.get("overrun"), "0")
-        # ovf: sticky set, cleared by pad reset
+        # ovf: DEC-014 lifecycle (issue #350) -- explicit rejection of an
+        # identifiable write, clear-on-read, second drop, retry applied
+        # exactly once, coincident drop visible next, pad-reset canary
         d = os.path.join(RUNS, "inj-ovf")
         mo = meta(os.path.join(d, "pin.meta"))
         st = [bits(q) for q in mo["qreads"]]
-        self.assertGreaterEqual(len(st), 7)
-        self.assertEqual(st[2]["ovf"], 1)
-        self.assertEqual(st[3]["ovf"], 1)
-        self.assertEqual(mo["qreads"][4], "0x00000000",
+        self.assertGreaterEqual(len(st), 13)
+        self.assertEqual(st[1]["fresh"], 1)
+        self.assertEqual(st[2]["ovf"], 1, "OVERFLOW must set on the forced drop")
+        self.assertEqual(st[3]["ovf"], 0, "OVERFLOW must clear on read")
+        self.assertEqual([s["ovf"] for s in st[4:6]], [0, 0])
+        self.assertEqual((st[6]["ovf"], st[7]["ovf"]), (1, 0), "second drop")
+        self.assertEqual([s["ovf"] for s in st[7:11]], [0, 1, 0, 0],
+                         "coincident drop visible in the next response")
+        self.assertEqual(mo["qreads"][11], "0x00000000",
                          "post-pad-reset canary (F-STA-1)")
-        for s in st[4:]:
-            self.assertEqual(s["ovf"], 0)
-        self.assertEqual(st[5]["fresh"], 1)
+        self.assertEqual(st[12]["fresh"], 1)
+        self.assertEqual(st[12]["ovf"], 0)
         self.assertEqual(mo.get("overrun"), "0")
+        self.assertEqual(len(mo["kinjects"]), 1)
+        self.assertEqual([t.split()[0:2] for t in mo["ovfrejs"]
+                          if t.startswith("00 00006464")], [["00", "00006464"]])
+        self.assertEqual([t.split()[0:2] for t in mo["evpops"]
+                          if t.startswith("00 00006464")], [["00", "00006464"]],
+                         "the retried write applies exactly once")
+        snaps = [[int(x) for x in t.split()[1:5]] for t in mo["snaps"]]
+        self.assertTrue([x for x in snaps if x == [1, 0, 1, 0]],
+                        "a consume snapshot (set -> consumed at a read end)")
+        self.assertTrue([x for x in snaps if x == [0, 1, 1, 1]],
+                        "the coincident set+consume snapshot")
+        self.assertFalse([x for x in snaps if x[0] == 1 and x[1] == 0 and x[2] == 0],
+                         "no write transaction consumes OVERFLOW")
+        # the reset-only control must fail the clear-on-read assertion
+        mc = meta(os.path.join(d, "control-reset-only", "pin.meta"))
+        self.assertEqual(bits(mc["qreads"][3])["ovf"], 1)
+        # ovf-combined: a drop inside the consuming window survives it
+        d = os.path.join(RUNS, "inj-ovf-combined")
+        mu = meta(os.path.join(d, "pin.meta"))
+        self.assertEqual(bits(mu["ureads"][0])["ovf"], 0, "stale in-window word")
+        self.assertEqual([bits(q)["ovf"] for q in mu["qreads"][2:4]], [1, 0])
+        self.assertTrue(any(t.startswith("00 00006465") for t in mu["ovfrejs"]))
         # partial: pin==flat for the partial vector, != full stream
         d = os.path.join(RUNS, "inj-partial")
         self.assertEqual(cmp16(os.path.join(d, "pin.i32"),
@@ -364,7 +402,11 @@ class TestH08LiveControls(unittest.TestCase):
         mm = meta(os.path.join(out, "ovf.meta"))
         st = [bits(q) for q in mm["qreads"]]
         self.assertEqual(st[2]["ovf"], 1, "live: overflow must set")
-        self.assertEqual(st[4]["ovf"], 0, "live: pad reset must clear")
+        self.assertEqual(st[3]["ovf"], 0, "live: clear-on-read")
+        self.assertEqual(st[8]["ovf"], 1, "live: coincident drop visible next")
+        self.assertEqual(st[12]["ovf"], 0, "live: pad reset must clear")
+        self.assertEqual(mm["qreads"], meta(os.path.join(d, "pin.meta"))["qreads"],
+                         "live qread map must reproduce the committed one")
         self.assertEqual(mm.get("overrun"), "0")
 
 

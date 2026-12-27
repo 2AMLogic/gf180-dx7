@@ -1719,22 +1719,22 @@
   },
   {
    "path": "docs/CONTRACT-CORE-v1.md",
-   "sha256": "b896f3784270eaa2e4dff820809e1b8cee4d765c35315eb2de018b69f77ce303",
+   "sha256": "c8a05ebaad340ba327411b669ce9c02e49eea5f2a68858f253a3974d472bbff7",
    "reason": "locally authored H03 core interface/schedule contract (issue #25): worst-case per-frame budget, storage port schedule, interface terms citing D00 DEC ids, RTL module boundaries with N08 conformance subsets, STALE rules; re-pinned for issues #78 and #118 (I2S TX as-built geometry and stale-comment cross-link); amended under DR-0015 (issue #339): arbitrary-phase 85/169 SPI completion bounds, 168-entry EVQ carry-over and mid-pop replenishment (98/194 raw-wire strikes plus one CC123 at the design point, planning FAIL at both clocks; 16/16/16 regression and supplied-host pricing separated), and section 6 STALE/NO_VERDICT/NOT_RUN dispositions; no upstream bytes"
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "fee6b7ea5ac08cede9547216f5b9edc074b21f54095277aa667e1114aaab65c1",
+   "sha256": "95249fa5166fc931aba661da87cedd2da4699b1fdd732cb51c7ac5b8c9462fa6",
    "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
    "path": "tools/h03_budget_check.py",
-   "sha256": "8e4fad615a293565fab37a34069e732f4d20481d0d2ab6f6248b51aa5733918a",
+   "sha256": "770b76991f803f40d2a16d2cedb7898fc897a73815be12b9a6645ff552bec078",
    "reason": "locally authored H03 budget checker (issues #25, #141, #339): recomputes premises, arbitrary-phase 85/169 completion bounds, reachable queue/allocator strike bounds, historical 16/16/16 regression, raw-wire vs supplied-host pricing, probe frame conservation, and sha256/DEC gates, accepting negative planning margins with FAIL while rejecting restored 84/168 whole-period bounds and restored 24.576 MHz all-mixes PASS; stdlib only, no upstream bytes"
   },
   {
    "path": "tests/test_h03_contract.py",
-   "sha256": "82db187b326937848078715975650799e1e05f2e4a94a4eca0a4f9f91931da4a",
+   "sha256": "f00c721fb210c3d6bffd19e9787ca5521d31c359f28470b0a4b21cad063a43f8",
    "reason": "locally authored H03 test suite (issues #25, #339): independent first-principles recomputation of frame/SPI/EVQ/allocator bounds, 16/16/16 regression, raw-wire vs host pricing, probe conservation, STALE/NO_VERDICT/NOT_RUN dispositions, and live negative controls (mutated op_evals, burst-stripped average case, restored 84/168 whole-period drain, restored 24.576 MHz all-mixes PASS, fake 12.288 MHz PASS, drifted hashes); no upstream bytes"
   },
   {
@@ -1919,7 +1919,7 @@
   },
   {
    "path": "rtl/dx7_core.v",
-   "sha256": "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+   "sha256": "80cb5c3e6f0913844c5f01b7ed499a87841c8b0c3f5809cfb32bb32729e615be",
    "reason": "exp() term-width refreeze (DR-0012, issue #98): exp_t3/exp_t4/exp_t5 widened to [85:0]/[85:0]/[81:0] so the exp_hsum reads are in range (no simulated value changes; synthesis stops deleting the exp() datapath). Prior: H10 single-driver refreeze (DR-0011): fused blocks, set-only st_overflow"
   },
   {
@@ -1954,22 +1954,22 @@
   },
   {
    "path": "rtl/tb_synth_top.v",
-   "sha256": "33f77b02dc2ed693456250eb74cfdc12ac71db3439554ebe73b971cdbca0e0a5",
+   "sha256": "a8688e09484f83077913d750485d744f3514cf1b933c4606a3ce32d52ddb8765",
    "reason": "locally authored H08 pin-level bench (issue #30): timed SPI master +\n    BCLK/LRCLK/D wire decoder (empirically mapped against a verbatim model\n    of the dx7_core I2S TX), structural period/phase assertions, injection\n    directives (X truncated / V F=0 / Y rate-violation / Z pad reset / Q\n    status read), forensic frame-latch + st_overrun witnesses; pattern\n    adapted from rtl/tb_dx7_core.v (this repo, H07). Re-hashed for issue #118: comment-only correction of the I2S timing comments to the pad-level VCD measurement (first BCLK rise 4 clk after the LRCLK rise, BCLK period 8 clk, LRCLK period 512 clk, 4-clk bit cells; first_bit_delay = 6 explained as bench ticks incl. detector latency); no code token changed; no upstream bytes; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
   },
   {
    "path": "tools/h08_pin_check.py",
-   "sha256": "9dfdabf2193c797eaa33aaafb0d9ff0316d7b0681094306d4f710fc29c4fc642",
+   "sha256": "c1e6259aa52086c82e24b731d1434437d043094e218ee06be17980935120e1c4",
    "reason": "locally authored H08 evidence runner (issue #30): per-case\n    pin-vs-flat byte-exact conformance over the committed H07 vectors +\n    corrupted-transaction injection suite + qread/status lifecycle checks;\n    runner pattern follows tools/h07_compare.py (this repo, H07)"
   },
   {
    "path": "tests/test_h08.py",
-   "sha256": "bd48ca7e6a311e4cc9d8b7a45e32559f38b32fef03fb9d228cb6168220b6cdb5",
+   "sha256": "a09ebd0756dbdf013195aadafc34e266f0e05809d1225cb4c45e5bc0174b80ab",
    "reason": "CORE_SHA re-pinned to the DR-0012 refrozen core (issue #98); previously re-pinned to the DR-0011 refrozen core and for issue #94: h08_synth parse_stat hierarchy-total replay tests, negative controls, guarded relative-gate and STALE-report checks; issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #94 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes"
   },
   {
    "path": "docs/H08-PIN.md",
-   "sha256": "2cc5dbd6dbccaca370561fb9628b98fd2357dd9d101fe5bde0b5b2a22664c541",
+   "sha256": "6ed1b4c20c74b8f534014a0e526dd264cfb2890b5762ecf33d0ca3e036db9c1f",
    "reason": "locally authored H08 record (issue #30): as-built pin integration,\n    as-built I2S/SPI findings (F-I2S-1/2, F-OVF-1, F-STA-1, F-I2S-3),\n    H07-side stale-golden note (F-H07-STALE), injection-suite results,\n    reuse rulings; DR-0009 citation linked (issue #87); A7 chassis-synth\n    numbers marked STALE with hierarchy-total correction (issue #94); supersession note extended to the DR-0012 core pin (issue #98); issue #78 amendment note and F-I2S-1 alignment prose corrected per judge review (first_bit_delay is bench clk ticks) Re-pinned for issue #118: known-stale note for the pinned dx7_core.v I2S comments (lines 54-55, 77-78, 2300-2303: clk/4, clk/256, delayed 1 BCLK, duplicated) with the pad-level VCD measurement (4 clk LRCLK-rise to first BCLK rise, BCLK 8 clk, LRCLK 512 clk); core pin untouched; no upstream bytes."
   },
   {
@@ -2144,7 +2144,7 @@
   },
   {
    "path": "tools/h10_collect.py",
-   "sha256": "7c48f27e862da031062b1a48da387cc263a6be96450a67a9377019e1ca3799f2",
+   "sha256": "418be6d8c3af9bb0da7aa63e21079886184c8ee715eb77f233b66550d594c8fb",
    "reason": "locally authored H10 evidence-bundle assembler (issue #32): hash-pins every number to committed evidence, NOT_RUN for absent stages, never carries numbers across stages; no upstream bytes; issue #98: records the RTL the runs measured (never a re-hash of the working tree) and carries the DR-0012 supersession record"
   },
   {
@@ -2264,17 +2264,17 @@
   },
   {
    "path": "evidence/h03-event-admission/tb_event_admission.sv",
-   "sha256": "3171607fc0a8795780ce67cfd43ac521fcdc11a58654492c0c8ca5dd92e9d0e9",
+   "sha256": "214058b749eb8063e545ebe6d752c4b6b01a6f04b1855053e6704d0d386a5e7a",
    "reason": "locally authored SystemVerilog SPI event-admission and frame-boundary probe bench for dx7_core (issue #339): exercises 100/168/169 raw-write bursts, silent-reset allocator control, extremal phase [0..32592], skid boundary straddle, simultaneous pop+push rejection at EVQ=168, and 194-strike carry+replenish conservation with and without CC123; no upstream bytes"
   },
   {
    "path": "evidence/h03-event-admission/run_probe.py",
-   "sha256": "be916a4ffacc3363609c56984e2b6c11d49290bfebe9e0b5e85656a6a2ece548",
+   "sha256": "2d90541876554ad1a870b1f2cfc171dd705b9779c60becd013eaed8cff62243b",
    "reason": "locally authored Verilator 5.050 runner/checker for the H03 SPI event-admission probe (issue #339); stdlib only, no upstream bytes; issue #349: a failed bench build is raised as a distinct BuildFailure and reported as exit 3 so the live test can tell an unusable C++ toolchain (NOT_RUN) from a project regression (FAIL)"
   },
   {
    "path": "evidence/h03-event-admission/results.json",
-   "sha256": "5821c5a6422e3111afb399a6df5a57216055e9f30a05a117f2627fe4609b30a6",
+   "sha256": "91a545e510984ae46c36ad97219fdcb69dce6bb0fc8ca7bc33f3049f1456a4c7",
    "reason": "committed Verilator 5.050 H03 SPI event-admission probe results across 9 exercised 24.576 MHz cases plus NOT_RUN / NO_VERDICT records (issue #339); locally generated, no upstream bytes"
   },
   {

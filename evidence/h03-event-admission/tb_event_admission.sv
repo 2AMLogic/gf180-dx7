@@ -1,8 +1,17 @@
-// H03 event-admission and frame-boundary SPI probe (issue #339; DR-0008 / DR-0015).
+// H03 event-admission and frame-boundary SPI probe (issues #339, #350;
+// DR-0008 / DR-0015 / DR-0016).
 // Drives 48-bit SPI frames through dx7_core's pins at the contracted minimum
 // spacing (4 core clocks/bit * 48 bits + 2-clock CS_N high gap = 194 core
 // clocks per transaction) with all 16 voices occupied, and checks per-frame
-// conservation across the skid FIFO, 168-entry event queue, and voice allocator.
+// conservation across the skid FIFO, 168-entry event queue, and voice
+// allocator.  Since #350 it also checks the DEC-014 commit boundary: F_EVPOP
+// spends exactly the commit set captured at the frame tick, so an event
+// admitted in frame N is popped only in frame N+1 (and a pop never advances
+// the read pointer without applying an event).  Mode `tick_edge` lands ONE
+// identifiable event (CC 120, all sound off) whose SPI completion falls one
+// core clock before, on, or one clock after frame_tick, or during the drain
+// of a full commit set, against a second core that receives everything but
+// that write, and reports the first compute sample the two cores differ on.
 `timescale 1ns/1ps
 module tb_event_admission;
     bit clk = 0;
@@ -33,8 +42,33 @@ module tb_event_admission;
         .state_obs()
     );
 
+    // control stream (tick_edge only): the same stimulus minus the one
+    // boundary event, so the first differing compute sample is exactly the
+    // first sample the event affects
+    bit c_sck = 0, c_mosi = 0, c_cs_n = 1;
+    dx7_core dut_ctl (
+        .clk(clk),
+        .rst_n(rst_n),
+        .spi_sck(c_sck),
+        .spi_mosi(c_mosi),
+        .spi_cs_n(c_cs_n),
+        .spi_miso(),
+        .i2s_bclk(),
+        .i2s_lrclk(),
+        .i2s_d(),
+        .tap_frame(),
+        .tap_live(),
+        .tap_mix(),
+        .tap_mix_valid(),
+        .status_overrun(),
+        .status_overflow(),
+        .state_obs()
+    );
+
     // Called on negedge clk. Each bit occupies 4 core clocks (192 clocks for
     // 48 bits) followed by a 2-clock CS_N high gap = 194 core clocks total.
+    // The 48th SCK rise is seen two clocks late by the two-flop sync, so a
+    // call started at frame_off X completes (skid_push) at frame_off X + 193.
     task automatic write_spi(input logic page, input logic [7:0] addr,
                              input logic [31:0] data);
         logic [47:0] word_out;
@@ -49,6 +83,31 @@ module tb_event_admission;
         end
         cs_n = 1;
         repeat (2) @(negedge clk);
+    endtask
+
+    task automatic write_spi_ctl(input logic page, input logic [7:0] addr,
+                                 input logic [31:0] data);
+        logic [47:0] word_out;
+        word_out = {1'b1, 6'b0, page, addr, data};
+        c_cs_n = 0;
+        for (int i = 47; i >= 0; i--) begin
+            c_mosi = word_out[i];
+            repeat (2) @(negedge clk);
+            c_sck = 1;
+            repeat (2) @(negedge clk);
+            c_sck = 0;
+        end
+        c_cs_n = 1;
+        repeat (2) @(negedge clk);
+    endtask
+
+    // the same write to both cores in the same clocks
+    task automatic write_both(input logic page, input logic [7:0] addr,
+                              input logic [31:0] data);
+        fork
+            write_spi(page, addr, data);
+            write_spi_ctl(page, addr, data);
+        join
     endtask
 
     wire [14:0] frame_off = {dut.sample_idx, dut.sample_clk}; // 0..32767
@@ -78,10 +137,61 @@ module tb_event_admission;
     int f_evq_close     [0:15];
     int f_overflow_end  [0:15];
     int f_overrun_end   [0:15];
+    int f_budget        [0:15]; // commit set (evq_pop_budget) seen at frame_off 1
+    int f_pops_early    [0:15]; // pops of events admitted in the same frame
+    int f_rp_lost       [0:15]; // evq_rp advanced without a pop (must stay 0)
+    int f_admits_off0   [0:15]; // admissions during F_COMMIT (offset 0)
+
+    // event lifecycle trace, in arrival order (FIFO): every SEC=0 drain is
+    // admitted or rejected exactly once, and the pop sequence must be a
+    // prefix of the admission sequence (FIFO order, exactly-once).
+    localparam TRACE_MAX = 1024;
+    int ev_admit_n = 0, ev_pop_n = 0, ev_rej_n = 0;
+    int ev_admit_frame [0:TRACE_MAX-1];
+    int ev_admit_off   [0:TRACE_MAX-1];
+    int ev_pop_frame   [0:TRACE_MAX-1];
+    int ev_pop_off     [0:TRACE_MAX-1];
+    int ev_rej_frame   [0:63];
+    int ev_rej_off     [0:63];
+    logic [36:0] ev_admitted [0:TRACE_MAX-1];
+    logic [36:0] ev_popped   [0:TRACE_MAX-1];
+    logic [36:0] ev_rejected [0:63];
+    bit trace_events = 0;
+    // lifecycle of the targeted boundary event (SEC=0, EA_CC, 120)
+    int cc_push_frame = -1, cc_push_off = -1;
+    int cc_admit_frame = -1, cc_admit_off = -1;
+    int cc_pop_frame = -1, cc_pop_off = -1, cc_pops = 0;
+    wire cc_pushing = dut.skid_push && !dut.frame_reg[40]
+                   && (dut.frame_reg[39:32] == 8'h02) && (dut.frame_reg[31:0] == 32'd120);
+    wire cc_draining = dut.skid_pop && !dut.dr_sec && (dut.dr_a == 8'h02)
+                     && (dut.dr_d == 32'd120);
+    wire cc_popping = dut.wc_pop_fire && (dut.ev_a == dut.EA_CC)
+                    && (dut.ev_d == 32'd120);
+
+    // first-affected-sample witness (tick_edge): at each frame_tick the
+    // compute frame just finished is mixbuf[in_sel]; the first sample where
+    // the two cores differ is the first sample the boundary event affected
+    int diff_frame = -1, diff_sample = -1, diff_ctl_sample0 = 0;
+    bit diff_seen = 0;
+    always @(posedge clk) begin
+        if (dut.rst) begin
+            diff_seen = 0;
+        end else if (dut.frame_tick && !diff_seen) begin
+            for (int s = 63; s >= 0; s--) begin
+                if (dut.mixbuf[dut.in_sel][s] !== dut_ctl.mixbuf[dut_ctl.in_sel][s]) begin
+                    diff_frame = int'(dut.frame_ctr);
+                    diff_sample = s;
+                    diff_ctl_sample0 = int'(dut_ctl.mixbuf[dut_ctl.in_sel][0]);
+                    diff_seen = 1;
+                end
+            end
+        end
+    end
 
     int cycle = 0;
     int last_push_cycle = -1;
     int last_drain_cycle = -1;
+    int rp_last = 0;
     bit check_spacing = 0;
 
     initial begin
@@ -91,6 +201,7 @@ module tb_event_admission;
             f_first_drain[k] = -1;
             f_last_drain[k]  = -1;
             f_evpop_last[k]  = -1;
+            f_budget[k]      = -1;
         end
     end
 
@@ -106,6 +217,8 @@ module tb_event_admission;
                 f_skid_open[fn] = int'(dut.skid_cnt);
                 f_evq_open[fn]  = int'(dut.evq_cnt);
             end
+            if (off == 1)
+                f_budget[fn] = int'(dut.evq_pop_budget);
 
             if (dut.skid_push) begin
                 if (check_spacing && last_push_cycle >= 0 &&
@@ -114,6 +227,10 @@ module tb_event_admission;
                            cycle - last_push_cycle);
                 last_push_cycle = cycle;
                 f_completions[fn]++;
+                if (cc_pushing) begin
+                    cc_push_frame = fn;
+                    cc_push_off = off;
+                end
                 if (f_first_push[fn] < 0) f_first_push[fn] = off;
                 f_last_push[fn] = off;
                 if (dut.skid_full)
@@ -136,8 +253,33 @@ module tb_event_admission;
                         f_evq_rejects[fn]++;
                         if (dut.wc_pop_fire)
                             f_sim_pop_rej[fn]++;
+                        if (ev_rej_n >= 64)
+                            $fatal(1, "rejection trace overflow");
+                        ev_rejected[ev_rej_n] = {dut.dr_a[4:0], dut.dr_d};
+                        ev_rej_frame[ev_rej_n] = fn;
+                        ev_rej_off[ev_rej_n] = off;
+                        if (trace_events)
+                            $display("EV reject frame=%0d off=%0d a=%02h d=%08h evq_cnt=%0d pop_same_cycle=%0d",
+                                     fn, off, dut.dr_a, dut.dr_d, int'(dut.evq_cnt),
+                                     int'(dut.wc_pop_fire));
+                        ev_rej_n++;
                     end else begin
                         f_evq_admits[fn]++;
+                        if (off == 0) f_admits_off0[fn]++;
+                        if (cc_draining) begin
+                            cc_admit_frame = fn;
+                            cc_admit_off = off;
+                        end
+                        if (ev_admit_n >= TRACE_MAX)
+                            $fatal(1, "admission trace overflow");
+                        ev_admitted[ev_admit_n] = {dut.dr_a[4:0], dut.dr_d};
+                        ev_admit_frame[ev_admit_n] = fn;
+                        ev_admit_off[ev_admit_n] = off;
+                        if (trace_events && (dut.dr_a[4:0] == dut.EA_CC))
+                            $display("EV admit frame=%0d off=%0d a=%02h d=%08h evq_cnt=%0d budget_left=%0d",
+                                     fn, off, dut.dr_a, dut.dr_d, int'(dut.evq_cnt),
+                                     int'(dut.evq_pop_budget));
+                        ev_admit_n++;
                     end
                 end
             end
@@ -149,6 +291,25 @@ module tb_event_admission;
                 f_evpop_last[fn] = off;
 
             if (dut.wc_pop_fire) begin
+                // an admission at offset 0 is the F_COMMIT-cycle drain of a
+                // write received in the closing frame: it is in the set
+                if (ev_admit_frame[ev_pop_n] == fn && ev_admit_off[ev_pop_n] != 0)
+                    f_pops_early[fn]++;
+                if (ev_pop_n >= TRACE_MAX)
+                    $fatal(1, "pop trace overflow");
+                ev_popped[ev_pop_n] = dut.evq_out;
+                ev_pop_frame[ev_pop_n] = fn;
+                ev_pop_off[ev_pop_n] = off;
+                if (trace_events && (dut.ev_a == dut.EA_CC))
+                    $display("EV pop frame=%0d off=%0d a=%02h d=%08h pops_before_in_frame=%0d",
+                             fn, off, dut.ev_a, dut.ev_d,
+                             f_pops_noteon[fn] + f_pops_other[fn]);
+                ev_pop_n++;
+                if (cc_popping) begin
+                    cc_pop_frame = fn;
+                    cc_pop_off = off;
+                    cc_pops++;
+                end
                 if (dut.ev_a == dut.EA_NOTEON)
                     f_pops_noteon[fn]++;
                 else begin
@@ -157,6 +318,11 @@ module tb_event_admission;
                         f_pops_cc123[fn]++;
                 end
             end
+            // the read pointer moves only on an applying pop
+            if (int'(dut.evq_rp) != rp_last && !dut.wc_pop_fire)
+                f_rp_lost[fn]++;
+            rp_last = (dut.wc_pop_fire) ? int'(dut.wc_rp_next)
+                                        : int'(dut.evq_rp);
 
             if (dut.fc_state == dut.F_ALLOC && !dut.free_found)
                 f_occ_attempts[fn]++;
@@ -185,7 +351,6 @@ module tb_event_admission;
             end
         end
     end
-
     task automatic print_and_check_frame(input int fn);
         int drains_tot;
         int pops_tot;
@@ -198,8 +363,23 @@ module tb_event_admission;
             $fatal(1, "SEC=0 drain split failed in frame %0d", fn);
         if (f_evq_open[fn] + f_evq_admits[fn] - pops_tot != f_evq_close[fn])
             $fatal(1, "EVQ conservation failed in frame %0d", fn);
-
-        $display("FRAME %0d skid_open=%0d completions=%0d skid_rej=%0d drains_sec0=%0d drains_sec1=%0d skid_close=%0d evq_open=%0d evq_admit=%0d evq_rej=%0d sim_pop_rej=%0d pops_noteon=%0d pops_other=%0d pops_cc123=%0d evq_close=%0d occ_attempts=%0d strikes=%0d commits=%0d busy_clks=%0d first_push=%0d last_push=%0d first_drain=%0d last_drain=%0d evpop_last=%0d overflow=%0d overrun=%0d",
+        // DEC-014 commit boundary (issue #350): the commit set is the
+        // opening occupancy plus the F_COMMIT-cycle admission, and nothing
+        // admitted later in the frame is popped in it; the read pointer
+        // never moves without a pop.
+        if (f_budget[fn] >= 0 && f_budget[fn] != f_evq_open[fn] + f_admits_off0[fn])
+            $fatal(1, "DEC-014 commit set mismatch in frame %0d: budget=%0d but opening occupancy %0d plus F_COMMIT-cycle admissions %0d",
+                   fn, f_budget[fn], f_evq_open[fn], f_admits_off0[fn]);
+        if (f_pops_early[fn] != 0)
+            $fatal(1, "DEC-014 commit boundary violated: %0d pop(s) in frame %0d applied events admitted in frame %0d (drain-until-empty schedule; commit set %0d, pops %0d)",
+                   f_pops_early[fn], fn, fn, f_budget[fn], pops_tot);
+        if (f_budget[fn] >= 0 && pops_tot != f_budget[fn])
+            $fatal(1, "DEC-014 commit set not spent exactly in frame %0d: %0d pops of budget %0d",
+                   fn, pops_tot, f_budget[fn]);
+        if (f_rp_lost[fn] != 0)
+            $fatal(1, "evq_rp advanced %0d time(s) without applying a pop in frame %0d",
+                   f_rp_lost[fn], fn);
+        $display("FRAME %0d skid_open=%0d completions=%0d skid_rej=%0d drains_sec0=%0d drains_sec1=%0d skid_close=%0d evq_open=%0d evq_admit=%0d evq_rej=%0d sim_pop_rej=%0d pops_noteon=%0d pops_other=%0d pops_cc123=%0d evq_close=%0d occ_attempts=%0d strikes=%0d commits=%0d busy_clks=%0d first_push=%0d last_push=%0d first_drain=%0d last_drain=%0d evpop_last=%0d overflow=%0d overrun=%0d budget=%0d admits_off0=%0d pops_early=%0d rp_lost=%0d",
                  fn, f_skid_open[fn], f_completions[fn], f_skid_rejects[fn],
                  f_drains_sec0[fn], f_drains_sec1[fn], f_skid_close[fn],
                  f_evq_open[fn], f_evq_admits[fn], f_evq_rejects[fn],
@@ -207,7 +387,8 @@ module tb_event_admission;
                  f_evq_close[fn], f_occ_attempts[fn], f_strikes[fn],
                  f_commits[fn], f_busy_clks[fn], f_first_push[fn],
                  f_last_push[fn], f_first_drain[fn], f_last_drain[fn],
-                 f_evpop_last[fn], f_overflow_end[fn], f_overrun_end[fn]);
+                 f_evpop_last[fn], f_overflow_end[fn], f_overrun_end[fn],
+                 f_budget[fn], f_admits_off0[fn], f_pops_early[fn], f_rp_lost[fn]);
     endtask
 
     task automatic wait_frame_off(input int target_frame, input int target_off);
@@ -215,18 +396,146 @@ module tb_event_admission;
             @(negedge clk);
     endtask
 
+    // FIFO order / exactly-once: the popped sequence is a prefix of the
+    // admitted sequence; every rejected write has a later admitted retry
+    // (same word) unless `retry_required` is 0
+    task automatic check_event_trace(input bit retry_required);
+        for (int k = 0; k < ev_pop_n; k++)
+            if (ev_popped[k] !== ev_admitted[k])
+                $fatal(1, "EVQ FIFO order / exactly-once violated: pop %0d is a=%02h d=%08h (frame %0d off %0d) but admission %0d is a=%02h d=%08h",
+                       k, ev_popped[k][36:32], ev_popped[k][31:0], ev_pop_frame[k], ev_pop_off[k],
+                       k, ev_admitted[k][36:32], ev_admitted[k][31:0]);
+        for (int r = 0; r < ev_rej_n && retry_required; r++) begin
+            // the rejected instance never entered the queue; its retry is
+            // the admission of the same word after the rejection time, and
+            // it must have been applied exactly once by the end of the run
+            int retries;
+            int retry_k;
+            int pops_of_retry;
+            retries = 0;
+            retry_k = -1;
+            for (int k = 0; k < ev_admit_n; k++)
+                if (ev_admitted[k] === ev_rejected[r]
+                    && ev_admit_frame[k] * 32768 + ev_admit_off[k]
+                       > ev_rej_frame[r] * 32768 + ev_rej_off[r]) begin
+                    retries++;
+                    retry_k = k;
+                end
+            if (retries != 1)
+                $fatal(1, "rejected write a=%02h d=%08h at frame %0d off %0d has %0d retries (exactly-once needs one)",
+                       ev_rejected[r][36:32], ev_rejected[r][31:0], ev_rej_frame[r], ev_rej_off[r], retries);
+            pops_of_retry = (retry_k < ev_pop_n) ? 1 : 0;
+            if (pops_of_retry != 1)
+                $fatal(1, "retried write a=%02h d=%08h was admitted at frame %0d off %0d but never applied",
+                       ev_rejected[r][36:32], ev_rejected[r][31:0], ev_admit_frame[retry_k], ev_admit_off[retry_k]);
+            $display("RETRY reject_frame=%0d reject_off=%0d a=%02h d=%08h retry_admit_frame=%0d retry_admit_off=%0d retry_pop_frame=%0d retry_pop_off=%0d pops=%0d",
+                     ev_rej_frame[r], ev_rej_off[r], ev_rejected[r][36:32], ev_rejected[r][31:0],
+                     ev_admit_frame[retry_k], ev_admit_off[retry_k],
+                     ev_pop_frame[retry_k], ev_pop_off[retry_k], pops_of_retry);
+        end
+    endtask
+
     string mode;
+    string edge_sel;
     int burst;
     bit reset_patch;
+    int exp_push_frame, exp_push_off, exp_pop_frame;
 
     initial begin
         if (!$value$plusargs("mode=%s", mode))
             mode = "burst";
+        if (!$value$plusargs("edge=%s", edge_sel))
+            edge_sel = "before";
         reset_patch = $test$plusargs("reset_patch");
 
         repeat (10) @(negedge clk);
         rst_n = 1;
         repeat (10) @(negedge clk);
+
+        if (mode == "tick_edge") begin
+            // both cores: the same sustained patch and the same 16 occupying
+            // note-ons; only dut receives the boundary event
+            write_both(1, 8'h20, 32'h63636363);  // op 6 (carrier in alg 1) rates
+            write_both(1, 8'h28, 32'h00636363);  // sustain at level 99
+            write_both(1, 8'h38, 32'd99);        // output level 99
+            write_both(1, 8'h42, 0);             // commit patch
+            for (int note = 40; note < 56; note++)
+                write_both(0, 0, 32'h6400 + note);   // occupy all 16 voices
+            trace_events = 1;
+            if (edge_sel == "drain") begin
+                // 168 note-ons fill the queue in frame 3 (opening commit
+                // set 168); the boundary event completes at frame 4 offset
+                // 493, while F_EVPOP is spending that set
+                wait_frame_off(2, 32752);
+                check_spacing = 1;
+                last_push_cycle = -1;
+                last_drain_cycle = -1;
+                for (int i = 0; i < 168; i++)
+                    write_both(0, 0, 32'h6400 + ((60 + i) % 128));
+                check_spacing = 0;
+                wait_frame_off(4, 300);
+                // F_EVPOP is spending the 168-entry commit set of frame 4
+                if (live !== 16'hffff || dut.evq_pop_budget == 0 || dut.evq_pop_budget >= 168
+                    || dut.fc_state == dut.F_IDLE || overrun || overflow)
+                    $fatal(1, "Invalid setup before drain-edge event (budget_left=%0d evq_cnt=%0d)",
+                           int'(dut.evq_pop_budget), int'(dut.evq_cnt));
+                write_spi(0, 2, 32'd120);        // CC 120 all sound off, dut only
+            end else begin
+                int start_off;
+                case (edge_sel)
+                    "before": start_off = 32766 - 193;  // completion 1 clk before the tick
+                    "on":     start_off = 32767 - 193;  // completion on the tick cycle
+                    "after":  start_off = 32768 - 193;  // completion 1 clk after the tick
+                    default: $fatal(1, "Use +edge=before, on, after or drain");
+                endcase
+                wait_frame_off(3, start_off);
+                if (live !== 16'hffff || dut.evq_cnt !== 0 || overrun || overflow)
+                    $fatal(1, "Invalid setup before tick_edge");
+                write_spi(0, 2, 32'd120);        // CC 120 all sound off, dut only
+            end
+            wait_frame_off(7, 16);
+            print_and_check_frame(3);
+            print_and_check_frame(4);
+            print_and_check_frame(5);
+            print_and_check_frame(6);
+            if (!diff_seen)
+                $fatal(1, "boundary event never changed the compute stream");
+            $display("EDGE case=%0s push_frame=%0d push_off=%0d admit_frame=%0d admit_off=%0d pop_frame=%0d pop_off=%0d pops=%0d diff_frame=%0d diff_sample=%0d ctl_sample0=%0d",
+                     edge_sel, cc_push_frame, cc_push_off, cc_admit_frame, cc_admit_off,
+                     cc_pop_frame, cc_pop_off, cc_pops, diff_frame, diff_sample, diff_ctl_sample0);
+            // expected placement of the completion relative to the frame-3 tick
+            // (tick_edge drain: the frame-4 drain of a 168-entry commit set)
+            if (edge_sel == "drain") begin
+                exp_push_frame = 4; exp_push_off = 493; exp_pop_frame = 5;
+            end else if (edge_sel == "before") begin
+                exp_push_frame = 3; exp_push_off = 32766; exp_pop_frame = 4;
+            end else if (edge_sel == "on") begin
+                exp_push_frame = 3; exp_push_off = 32767; exp_pop_frame = 4;
+            end else begin
+                exp_push_frame = 4; exp_push_off = 0; exp_pop_frame = 5;
+            end
+            if (cc_push_frame != exp_push_frame || cc_push_off != exp_push_off)
+                $fatal(1, "tick_edge placement: completion at frame %0d off %0d, expected %0d/%0d",
+                       cc_push_frame, cc_push_off, exp_push_frame, exp_push_off);
+            if (cc_admit_frame < 0)
+                $fatal(1, "tick_edge: the boundary event was rejected instead of admitted");
+            if (cc_admit_frame * 32768 + cc_admit_off != cc_push_frame * 32768 + cc_push_off + 1)
+                $fatal(1, "tick_edge: admission not the clock after the synchronized completion (admit %0d/%0d, completion %0d/%0d)",
+                       cc_admit_frame, cc_admit_off, cc_push_frame, cc_push_off);
+            // DEC-014: applied in the frame after the one it was received in,
+            // during that frame's control phase (first F_EVPOP cycle, before
+            // any sample of the frame is computed), exactly once
+            if (cc_pop_frame != exp_pop_frame || cc_pop_frame != cc_push_frame + 1 || cc_pop_off != 1 || cc_pops != 1)
+                $fatal(1, "DEC-014 commit boundary violated for the boundary event: completion %0d/%0d admitted %0d/%0d popped %0d/%0d (%0d pops), expected pop in frame %0d off 1 once",
+                       cc_push_frame, cc_push_off, cc_admit_frame, cc_admit_off,
+                       cc_pop_frame, cc_pop_off, cc_pops, exp_pop_frame);
+            if (diff_ctl_sample0 == 0)
+                $fatal(1, "first-affected-sample witness inconclusive: control sample 0 of frame %0d is 0", diff_frame);
+            if (diff_frame != cc_pop_frame || diff_sample != 0)
+                $fatal(1, "DEC-014 first affected sample: streams first differ at frame %0d sample %0d, expected frame %0d sample 0",
+                       diff_frame, diff_sample, cc_pop_frame);
+            $finish;
+        end
 
         if (!reset_patch) begin
             write_spi(1, 8'h20, 32'h63636363);  // op 6 (carrier in alg 1) rates
@@ -253,6 +562,7 @@ module tb_event_admission;
             wait_frame_off(5, 16);
             print_and_check_frame(3);
             print_and_check_frame(4);
+            check_event_trace(0);
             if (f_completions[3] != burst ||
                 f_drains_sec0[3] != burst ||
                 f_skid_rejects[3] != 0 ||
@@ -260,6 +570,7 @@ module tb_event_admission;
                 f_pops_noteon[4] != burst - int'(burst == 169) ||
                 f_occ_attempts[4] != f_pops_noteon[4] ||
                 f_strikes[4] != (reset_patch ? 0 : f_pops_noteon[4]) ||
+                f_budget[4] != f_evq_open[4] + f_evq_admits[4] ||
                 f_overflow_end[4] != int'(burst == 169) ||
                 f_overrun_end[4] != 0)
                 $fatal(1, "Burst probe assertion failed");
@@ -278,14 +589,20 @@ module tb_event_admission;
             print_and_check_frame(3);
             print_and_check_frame(4);
             print_and_check_frame(5);
+            check_event_trace(0);
             if (f_completions[3] != 169 ||
                 f_first_push[3] != 0 || f_last_push[3] != 32592 ||
                 f_evq_admits[3] != 168 || f_evq_rejects[3] != 1 ||
                 f_skid_rejects[3] != 0 || f_evq_close[3] != 168 ||
                 f_completions[4] != 1 || f_first_push[4] != 18 ||
-                f_evq_admits[4] != 1 || f_pops_noteon[4] != 169 ||
-                f_strikes[4] != 169 || f_overflow_end[4] != 1 ||
-                f_overrun_end[4] != 0)
+                f_evq_admits[4] != 1 ||
+                // the frame-4 arrival is NOT applied in frame 4
+                f_pops_noteon[4] != 168 || f_strikes[4] != 168 ||
+                f_budget[4] != 168 || f_evq_close[4] != 1 ||
+                f_evq_open[5] != 1 || f_pops_noteon[5] != 1 ||
+                f_strikes[5] != 1 || f_evq_close[5] != 0 ||
+                f_overflow_end[4] != 1 ||
+                f_overrun_end[4] != 0 || f_overrun_end[5] != 0)
                 $fatal(1, "phase_max probe assertion failed");
         end else if (mode == "skid_straddle") begin
             wait_frame_off(2, 32574);
@@ -301,13 +618,18 @@ module tb_event_admission;
             print_and_check_frame(2);
             print_and_check_frame(3);
             print_and_check_frame(4);
+            check_event_trace(0);
             if (f_completions[2] != 1 || f_first_push[2] != 32767 ||
                 f_skid_close[2] != 1 || f_skid_open[3] != 1 ||
                 f_completions[3] != 168 || f_drains_sec0[3] != 169 ||
                 f_first_drain[3] != 0 || f_last_drain[3] != 32592 ||
                 f_evq_admits[3] != 169 || f_evq_rejects[3] != 0 ||
+                // the completion at frame 2 offset 32767 is still in the
+                // skid FIFO at the tick and belongs to frame 3's commit set
+                f_budget[3] != 1 ||
                 f_pops_noteon[3] != 1 || f_strikes[3] != 1 ||
-                f_evq_close[3] != 168 || f_pops_noteon[4] != 168 ||
+                f_evq_close[3] != 168 || f_budget[4] != 168 ||
+                f_pops_noteon[4] != 168 ||
                 f_strikes[4] != 168 || f_overflow_end[4] != 0 ||
                 f_overrun_end[4] != 0)
                 $fatal(1, "skid_straddle probe assertion failed");
@@ -320,26 +642,36 @@ module tb_event_admission;
             last_drain_cycle = -1;
             for (int i = 0; i < 170; i++)
                 write_spi(0, 0, 32'h6400 + ((60 + i) % 128));
+            // the host retries the write rejected at frame 4 offset 1
+            // (write #169, note 100) later in the same frame
             check_spacing = 0;
-            wait_frame_off(5, 16);
+            wait_frame_off(4, 1000);
+            write_spi(0, 0, 32'h6400 + 100);
+            wait_frame_off(6, 16);
             print_and_check_frame(3);
             print_and_check_frame(4);
+            print_and_check_frame(5);
+            check_event_trace(1);
             if (f_completions[3] != 168 ||
                 f_first_push[3] != 176 || f_last_push[3] != 32574 ||
                 f_evq_close[3] != 168 || f_overflow_end[3] != 0 ||
-                f_evq_open[4] != 168 || f_completions[4] != 2 ||
-                f_first_push[4] != 0 || f_last_push[4] != 194 ||
-                f_first_drain[4] != 1 || f_last_drain[4] != 195 ||
+                f_evq_open[4] != 168 || f_completions[4] != 3 ||
+                f_first_push[4] != 0 || f_last_push[4] != 1193 ||
+                f_first_drain[4] != 1 || f_last_drain[4] != 1194 ||
                 f_evq_rejects[4] != 1 || f_sim_pop_rej[4] != 1 ||
-                f_evq_admits[4] != 1 || f_pops_noteon[4] != 169 ||
-                f_strikes[4] != 169 || f_overflow_end[4] != 1 ||
-                f_overrun_end[4] != 0)
+                f_evq_admits[4] != 2 || f_budget[4] != 168 ||
+                f_pops_noteon[4] != 168 || f_strikes[4] != 168 ||
+                f_evq_close[4] != 2 ||
+                f_overflow_end[4] != 1 ||
+                f_overrun_end[4] != 0 ||
+                // both frame-4 admissions, including the retry, apply in frame 5
+                f_evq_open[5] != 2 || f_budget[5] != 2 ||
+                f_pops_noteon[5] != 2 || f_strikes[5] != 2 ||
+                f_evq_close[5] != 0 || f_overrun_end[5] != 0)
                 $fatal(1, "sim_pop_reject probe assertion failed");
         end else if (mode == "carry_replenish" || mode == "carry_cc123") begin
             bit mixed;
-            int carry;
             mixed = mode == "carry_cc123";
-            carry = mixed ? 142 : 143;
             wait_frame_off(2, 32752);
             if (live !== 16'hffff || dut.evq_cnt !== 0 || overrun || overflow)
                 $fatal(1, "Invalid setup before carry_replenish");
@@ -357,20 +689,27 @@ module tb_event_admission;
             print_and_check_frame(3);
             print_and_check_frame(4);
             print_and_check_frame(5);
+            check_event_trace(0);
             if (f_completions[3] != 168 || f_evq_admits[3] != 168 ||
                 f_evq_close[3] != 168 || f_overflow_end[3] != 0 ||
-                f_evq_open[4] != 168 || f_completions[4] != 169 ||
-                f_evq_admits[4] != 169 || f_evq_rejects[4] != 0 ||
+                f_evq_open[4] != 168 || f_budget[4] != 168 ||
+                f_completions[4] != 169 ||
                 f_first_push[4] != 1 || f_last_push[4] != 32593 ||
                 f_first_drain[4] != 2 || f_last_drain[4] != 32594 ||
-                f_pops_noteon[4] != 194 || f_strikes[4] != 194 ||
+                // no accepted frame-4 arrival is applied in frame 4; the
+                // 169th arrival meets a full queue and is rejected (DR-0015)
+                f_pops_noteon[4] != 168 - int'(mixed) ||
                 f_pops_cc123[4] != int'(mixed) || f_pops_other[4] != int'(mixed) ||
-                f_commits[4] != 0 || f_evq_close[4] != carry ||
-                (!mixed && f_evpop_last[4] != 5045) ||
-                f_overflow_end[4] != 0 || f_overrun_end[4] != 0 ||
-                f_evq_open[5] != carry || f_pops_noteon[5] != carry ||
-                f_strikes[5] != carry || f_evq_close[5] != 0 ||
-                f_overflow_end[5] != 0 || f_overrun_end[5] != 0)
+                f_strikes[4] != 168 - int'(mixed) ||
+                f_evq_admits[4] != 168 || f_evq_rejects[4] != 1 ||
+                f_sim_pop_rej[4] != 0 ||
+                f_commits[4] != 0 || f_evq_close[4] != 168 ||
+                (!mixed && f_evpop_last[4] != 4369) ||
+                f_overflow_end[4] != 1 || f_overrun_end[4] != 0 ||
+                f_evq_open[5] != 168 || f_budget[5] != 168 ||
+                f_pops_noteon[5] != 168 ||
+                f_strikes[5] != 168 || f_evq_close[5] != 0 ||
+                f_overflow_end[5] != 1 || f_overrun_end[5] != 0)
                 $fatal(1, "carry_replenish probe assertion failed");
         end else begin
             $fatal(1, "Unknown +mode=%s", mode);

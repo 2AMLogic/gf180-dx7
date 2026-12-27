@@ -67,6 +67,23 @@
 //                                    injection, no events -> OVERRUN stays
 //                                    0 and the PCM stays silent)
 //  Z <n:dec>                         pad-level RST_N low pulse, n clks
+//  G <n:dec>                         wait until frame_now reaches its value
+//                                    at this directive + n (G 1 = next frame
+//                                    start), so a burst cannot straddle a tick
+//  U <sec:1hex> <addr:2> <data:8>    combined transaction: a 48-bit write
+//                                    frame followed by 32 idle SCK clocks in
+//                                    ONE CS window; MISO is sampled during
+//                                    the first 32 write clocks (the word
+//                                    latched at the previous transaction
+//                                    end); meta "uread 0x<8hex>"
+//  K                                 arm ONE coincident-drop injection: at
+//                                    the transaction-end cycle of the NEXT
+//                                    status read (cs_fall with >= 32 clocks
+//                                    and no frame), force the DUT's skid-stage
+//                                    rejection terms for exactly that cycle
+//                                    (directed unit injection; unreachable
+//                                    from the pads with one CS line); meta
+//                                    "kinject"
 //
 // DONE is printed every run (injection or not). Any structural/protocol
 // violation prints FAIL <reason> and $finish's without DONE. All meta
@@ -270,6 +287,52 @@ module tb_synth_top;
                        // the pin-provable property)
     always @(posedge clk)
         if (rst_n && dut.u_core.frame_reg_v) frc = frc + 1;
+
+    // --------------------------------------------------------------
+    // DEC-014 status forensic trace (read-only witnesses; the pin-level
+    // qread words remain the expectation source):
+    //   snap   every transaction-end MISO snapshot: the captured word,
+    //          st_overflow before/after, consume (st_read) and drop terms
+    //   ovfrej every rejected write (skid or evq stage) with its word
+    //   evpop  every applied event-queue pop with its word (exactly-once)
+    // --------------------------------------------------------------
+    always @(posedge clk) begin
+        if (rst_n) begin
+            if (dut.u_core.cs_fall)
+                $fwrite(mfd, "snap 0x%08x %0d %0d %0d %0d %0d %0d %0d\n",
+                        dut.u_core.status_real, dut.u_core.st_overflow,
+                        dut.u_core.ovf_nxt, dut.u_core.st_read, dut.u_core.ovf_set,
+                        dut.u_core.bit_cnt, dut.u_core.frame_ctr,
+                        {7'd0, dut.u_core.sample_idx, dut.u_core.sample_clk});
+            if (dut.u_core.ovf_set)
+                $fwrite(mfd, "ovfrej %02x %08x %0d %0d\n",
+                        (dut.u_core.skid_push && dut.u_core.skid_full) ? 8'hff : dut.u_core.dr_a,
+                        (dut.u_core.skid_push && dut.u_core.skid_full) ? 32'h0 : dut.u_core.dr_d,
+                        dut.u_core.evq_cnt, dut.u_core.frame_ctr);
+            if (dut.u_core.wc_pop_fire)
+                $fwrite(mfd, "evpop %02x %08x %0d\n",
+                        {3'd0, dut.u_core.ev_a}, dut.u_core.ev_d, dut.u_core.frame_ctr);
+        end
+    end
+
+    // coincident-drop injection (K): the DUT's skid-stage rejection terms
+    // are forced during the consume cycle of the next status read and
+    // released at the next negedge
+    reg k_armed = 1'b0;
+    reg k_forced = 1'b0;
+    always @(negedge clk) begin
+        if (rst_n && k_armed && !k_forced && dut.u_core.cs_fall && dut.u_core.st_read) begin
+            force dut.u_core.skid_push = 1'b1;
+            force dut.u_core.skid_full = 1'b1;
+            k_forced = 1'b1;
+            $fwrite(mfd, "kinject %0d\n", dut.u_core.frame_ctr);
+        end else if (k_forced) begin
+            release dut.u_core.skid_push;
+            release dut.u_core.skid_full;
+            k_forced = 1'b0;
+            k_armed = 1'b0;
+        end
+    end
     always @(posedge clk) begin
         if (!rst_n) begin
             in_high <= 1'b0;
@@ -445,6 +508,40 @@ module tb_synth_top;
                 spi_sck = 1'b1; #20;
             end
             spi_sck = 1'b0; #20;       // SCK ends LOW (see spi_write)
+            spi_cs_n = 1'b1;
+            #20;
+        end
+    endtask
+
+    // combined transaction: one CS window carrying a 48-bit write frame and
+    // then 32 idle clocks (bit_cnt wraps at the frame, so the DUT sees a
+    // status read at the end); MISO is sampled during the first 32 write
+    // clocks, which shift out the word latched at the previous end
+    task spi_write_read(input sec, input [7:0] a2, input [31:0] d2,
+                        output [31:0] w);
+        integer bi;
+        begin
+            w = 32'd0;
+            @(negedge clk);
+            spi_cs_n = 1'b0;
+            spi_sck = 1'b0;
+            spi_mosi = 1'b0;
+            #20;
+            for (bi = 0; bi < 48; bi = bi + 1) begin
+                spi_mosi = fbit(bi, 1'b1, sec, a2, d2);
+                spi_sck = 1'b0; #20;
+                spi_sck = 1; #23;
+                if (bi < 32) w = {w[30:0], spi_miso};
+                #17;
+            end
+            spi_sck = 1'b0;
+            spi_mosi = 1'b0;
+            #20;
+            for (bi = 0; bi < 32; bi = bi + 1) begin
+                spi_sck = 1; #20;
+                spi_sck = 0; #20;
+            end
+            spi_sck = 1'b0; #20;
             spi_cs_n = 1'b1;
             #20;
         end
@@ -770,6 +867,22 @@ module tb_synth_top;
                     addr = chex(line, p0, pd, 2);
                     data = chex(line, p0, pd + 3, 8);
                     spi_burst_fast(block, vdec, addr[7:0], data[31:0]);
+                end else if (tok == "G") begin
+                    // G <n>: wait until frame_now >= value now + n
+                    vdec = dec_at(line, p0, 2);
+                    wait_until_frame(frame_now + vdec);
+                end else if (tok == "U") begin
+                    // U <sec:1> <addr:2> <data:8>: write frame + status
+                    // clocks in one CS window (see spi_write_read)
+                    pd = 2;
+                    vdec = chex(line, p0, pd, 1);
+                    pd = pd + 2;
+                    addr = chex(line, p0, pd, 2);
+                    data = chex(line, p0, pd + 3, 8);
+                    spi_write_read(vdec[0], addr[7:0], data[31:0], qword);
+                    $fwrite(mfd, "uread 0x%08x\n", qword);
+                end else if (tok == "K") begin
+                    k_armed = 1'b1;
                 end else if (tok == "Z") begin
                     vdec = dec_at(line, p0, 2);
                     rst_n = 1'b0;

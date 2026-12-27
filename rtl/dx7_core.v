@@ -99,6 +99,14 @@
 //                            queue with a one-cycle-stale read pointer, so
 //                            the last write of a burst window is lost --
 //                            event-timing cases must fail.
+//   -DH03_MUTATE_DRAIN_UNTIL_EMPTY
+//                            pre-#350 schedule: F_EVPOP drains until empty
+//                            (same-frame arrivals applied one frame early);
+//                            the DEC-014 commit-boundary probes must fail.
+//   -DH08_MUTATE_OVF_RESET_ONLY
+//                            pre-#350 status: OVERFLOW clears on pad reset
+//                            only, never on a status read; the H08
+//                            clear-on-read injection must fail.
 //   -DH07_STRIP_OBSERVABILITY all outputs tied off; yosys deletes every
 //                            state flop and the flop gate MUST FAIL.
 // Mutant builds are conformance-only: never synthesize them into any
@@ -240,7 +248,7 @@ module dx7_core (
     wire cs_fall  = cs_s2 & ~cs_d;
 
     reg        st_overrun;    // sticky defect detector: must never set
-    reg        st_overflow;   // sticky defect detector (DEC-014)
+    reg        st_overflow;   // sticky until a status read consumes it (DEC-014)
     reg        st_fresh;      // no write accepted since (pad) reset
 
     // skid FIFO (depth 8 x 49 b: 48-bit frame + valid, H03 4.2)
@@ -251,8 +259,15 @@ module dx7_core (
     wire       skid_full     = (skid_cnt == 4'd8);
     wire       skid_pop;
 
+    // ovf_nxt is the next st_overflow value (assigned with the rejection
+    // terms below, after the evq decode). The MISO snapshot taken at a
+    // transaction end carries it, so a read that consumes a set flag
+    // shifts out the 1 it captured while the next snapshot already shows
+    // the consumed (0) state, and a drop coincident with the consume
+    // stays visible in the next response.
+    wire       ovf_nxt;
     wire [31:0] status_real = {8'hD7, 4'h1, st_overrun, skid_nonempty,
-                               st_overflow, st_fresh, frame_ctr};
+                               ovf_nxt, st_fresh, frame_ctr};
 
     reg [31:0] miso_sh;
     always @(posedge clk) begin
@@ -340,12 +355,22 @@ module dx7_core (
     reg [36:0] evq [0:EVQ_DEPTH-1];   // {addr[4:0], data[31:0]}
     reg [7:0]  evq_wp, evq_rp;
     reg [8:0]  evq_cnt;
+    // DEC-014 commit set: the EVQ occupancy captured when the frame's
+    // F_COMMIT cycle ends, i.e. every event received in the closing frame
+    // (including a completion still in the skid FIFO at the tick, which
+    // drains into evq during F_COMMIT). F_EVPOP pops exactly this many
+    // entries; arrivals during the drain wait for the next frame tick, so
+    // an event received in frame N first affects sample 0 of frame N+1.
+    reg [8:0]  evq_pop_budget;
     wire       evq_full  = (evq_cnt == EVQ_DEPTH);
     wire       evq_empty = (evq_cnt == 9'd0);
 
     wire        dr_sec  = skid_out[40];
     wire [7:0]  dr_a    = skid_out[39:32];
     wire [31:0] dr_d    = skid_out[31:0];
+    // a SEC=0 drain enters evq unless the queue is full (DR-0015: rejected
+    // even on a cycle that pops, reported through OVERFLOW)
+    wire        evq_push_fire = skid_pop && !dr_sec && !evq_full;
 `ifdef H07_MUTATE_TICK_SKEW
     // NEGATIVE CONTROL: stale schedule. Event application observes the
     // queue state one cycle late, so the final write of a burst window is
@@ -1433,17 +1458,65 @@ module dx7_core (
 
     // (H10: moved here from the config/push region so every symbol these
     // and the fused block reference is already declared above)
-    wire       wc_pop_fire = (fc_state == F_EVPOP) && !evq_peek_empty;
+    // A pop applies an event only while the frame's commit set has entries
+    // left: entries admitted after the F_COMMIT snapshot stay queued for
+    // the next frame tick (DEC-014) and never advance evq_rp.
+`ifdef H03_MUTATE_DRAIN_UNTIL_EMPTY
+    // NEGATIVE CONTROL: the pre-#350 drain-until-empty schedule (F_EVPOP
+    // pops until the queue is empty, so arrivals during the drain are
+    // applied one frame early). The DEC-014 commit-boundary probes in
+    // evidence/h03-event-admission must FAIL on this build.
+    wire       ev_pop_go = (fc_state == F_EVPOP) && !evq_peek_empty;
+`else
+    wire       ev_pop_go = (fc_state == F_EVPOP) && !evq_peek_empty
+                            && (evq_pop_budget != 9'd0);
+`endif
+    wire       wc_pop_fire = ev_pop_go;
     wire [7:0] wc_rp_next  = (evq_rp == EVQ_DEPTH-1) ? 8'd0 : evq_rp + 8'd1;
+    wire [8:0] evq_cnt_nxt = evq_cnt + (evq_push_fire ? 9'd1 : 9'd0)
+                                  - (wc_pop_fire ? 9'd1 : 9'd0);
     // H10 single-driver merge: st_overflow previously had two drivers
     // (DEC-014 skid-full rejection in the status block, event-queue-full
     // rejection in the config/push block). One block latches both; both
     // sources only set, so the merged set condition is same-cycle exact.
+    // DEC-014 clear-on-read: a set flag is consumed when a status-read
+    // transaction ends. A status read is a transaction that clocked >= 32
+    // SCK rising edges (the whole status word) without completing a
+    // 48-bit frame -- bit_cnt keeps that count until this cs_fall resets
+    // it -- so write transactions never consume the flag. The miso_sh
+    // snapshot taken at the same edge carries ovf_nxt: the read that
+    // returns 1 keeps its captured word, and a drop coincident with the
+    // consume wins and is reported by the following read.
+    wire       st_read = cs_fall && (bit_cnt >= 6'd32);
+    wire       ovf_set = (skid_push && skid_full)
+                      || (skid_pop && !dr_sec && evq_full);
+    // A drop during the consuming transaction itself is not in the word
+    // the host is shifting out (that word was captured at the previous
+    // transaction end, F-STA-1), so it must survive the consume.
+    reg        ovf_since_snap;
+    always @(posedge clk) begin
+        if (rst)
+            ovf_since_snap <= 1'b0;
+        else if (cs_fall)
+            ovf_since_snap <= 1'b0;
+        else if (ovf_set)
+            ovf_since_snap <= 1'b1;
+    end
+`ifdef H08_MUTATE_OVF_RESET_ONLY
+    // NEGATIVE CONTROL: the pre-#350 reset-only OVERFLOW (a set flag is
+    // never consumed by a status read). The H08 clear-on-read injection
+    // (tools/h08_pin_check.py `ovf`) must FAIL on this build.
+    assign     ovf_nxt = ovf_set ? 1'b1 : st_overflow;
+`else
+    assign     ovf_nxt = ovf_set ? 1'b1
+                   : (st_read && !ovf_since_snap) ? 1'b0
+                   : st_overflow;
+`endif
     always @(posedge clk) begin
         if (rst)
             st_overflow <= 1'b0;
-        else if ((skid_push && skid_full) || (skid_pop && !dr_sec && evq_full))
-            st_overflow <= 1'b1;
+        else
+            st_overflow <= ovf_nxt;
     end
     // =====================================================================
     // Fused control sequential (H10 single-driver merge). The status/skid
@@ -1466,6 +1539,7 @@ module dx7_core (
             shd_pegr <= 32'd0;   shd_pegl <= 32'd0;
             shd_commit <= 1'b0;
             evq_wp <= 8'd0; evq_rp <= 8'd0; evq_cnt <= 9'd0;
+            evq_pop_budget <= 9'd0;
             fc_state <= F_IDLE;
             nn <= 4'd0; opk <= 3'd0; tgt <= 4'd0; scan <= 4'd0;
             kind <= 2'd0; mix_j <= 6'd0; rb_cnt <= 3'd0;
@@ -1577,8 +1651,14 @@ module dx7_core (
         // clear in the same cycle as a set wins the clear.
         if (wc_pop_fire)
             evq_rp <= wc_rp_next;
-        evq_cnt <= evq_cnt + (skid_pop && !dr_sec && !evq_full ? 9'd1 : 9'd0)
-                             - (wc_pop_fire ? 9'd1 : 9'd0);
+        evq_cnt <= evq_cnt_nxt;
+        // DEC-014 commit set: captured as the F_COMMIT cycle's closing
+        // occupancy (after that cycle's skid -> evq transfer, before the
+        // first F_EVPOP at the next clock) and spent one per applied pop.
+        if (fc_state == F_COMMIT)
+            evq_pop_budget <= evq_cnt_nxt;
+        else if (wc_pop_fire)
+            evq_pop_budget <= evq_pop_budget - 9'd1;
         shd_commit <= ((fc_state == F_COMMIT) && shd_commit) ? 1'b0
                      : (skid_pop && dr_sec && (dr_a == 8'h42)) ? 1'b1
                      : shd_commit;
@@ -1625,7 +1705,7 @@ module dx7_core (
             end
             // ---------------------------------------------- event queue pop
             F_EVPOP: begin
-                if (!evq_peek_empty) begin
+                if (ev_pop_go) begin
                     case (ev_a)
                         EA_NOTEON: begin
                             stg_note <= ev_d[6:0];
@@ -1705,7 +1785,9 @@ module dx7_core (
                         end
                     endcase
                 end else begin
-                    // queue drained: control tail
+                    // commit set consumed (or the stale-peek control says
+                    // so): control tail; later arrivals wait for the next
+                    // frame tick
                     if (refresh_pending) begin
                         scan <= 4'd0;
                         nn <= 4'd0;

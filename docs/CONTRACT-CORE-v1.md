@@ -1,10 +1,12 @@
 # CONTRACT-CORE-v1 — core interface and per-frame schedule contract (H03)
 
 - **Issue:** [#25](https://github.com/2AMLogic/gf180-dx7/issues/25) · amended by
-  [#339](https://github.com/2AMLogic/gf180-dx7/issues/339) · epic #2 · planning ID H03
-- **Frozen:** 2026-09-20 · **Amended:** 2026-11-26 · **Status:** see
-  [DR-0008](decision-records/0008-core-schedule-contract.md) and
-  [DR-0015](decision-records/0015-h03-admission-budget-reconciliation.md)
+  [#339](https://github.com/2AMLogic/gf180-dx7/issues/339) and
+  [#350](https://github.com/2AMLogic/gf180-dx7/issues/350) · epic #2 · planning ID H03
+- **Frozen:** 2026-09-20 · **Amended:** 2026-12-27 · **Status:** see
+  [DR-0008](decision-records/0008-core-schedule-contract.md),
+  [DR-0015](decision-records/0015-h03-admission-budget-reconciliation.md) and
+  [DR-0016](decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md)
 - **Machine-readable companion:**
   [`spec/core-contract-v1.json`](../spec/core-contract-v1.json) — kept in
   lockstep by `tests/test_h03_contract.py` and recomputed by
@@ -17,7 +19,7 @@
   `evidence/h02-storage-probe/`); N01 §6/§7 schedule and storage facts; N03
   envelope cadence facts; D01 clock/board constraints; D00 decisions
   (`docs/DECISIONS-v1.md`); as-built SPI/skid/event-queue/allocator RTL
-  (`rtl/dx7_core.v`, `f33cecbd…`), supplied host (`src/gf180_dx7/host.py`,
+  (`rtl/dx7_core.v`, `80cb5c3e6f09…`), supplied host (`src/gf180_dx7/host.py`,
   `4e7457a8…`), and SPI admission probe (`evidence/h03-event-admission/`).
 - **Claim boundary:** planning verdicts, STALE dispositions, and measured RTL
   probe coverage are reported separately. All-input RTL deadline has
@@ -27,27 +29,29 @@
 
 ---
 
-## HEADLINE FINDING (reconciled worst-case planning verdict, DR-0015)
+## HEADLINE FINDING (reconciled worst-case planning verdict, DR-0015 / DR-0016)
 
-> **12.288 MHz does NOT close the planning budget.** The 98-strike paper
-> witness costs 34,349 clocks with the H03 reserves against 16,384 available
-> (margin −17,965). The historical 16/16/16 vector also exceeds the budget
-> by 877 clocks with arbitrary-phase drain, or 876 with whole-period drain.
+> **12.288 MHz does NOT close the planning budget.** The 85-strike commit-set
+> paper witness costs 31,437 clocks with the H03 reserves against 16,384
+> available (margin −15,053). The historical 16/16/16 vector also exceeds the
+> budget by 877 clocks with arbitrary-phase drain, or 876 with whole-period
+> drain.
 >
 > **24.576 MHz remains the design point. All-admissible raw-wire planning is
-> FAIL.** In one exercised frame, 194 occupied strikes and one CC123 cost
-> 43,488 event clocks alone, exceeding the 32,768-clock window. With all H03
-> rows and a reserved patch commit the demand is 55,969 (margin −23,201).
-> The tight event-cost maximum across mixed service times is unresolved at
-> both clocks. The historical 16/16/16 vector fits at 24.576 MHz (+15,423).
+> FAIL.** Since DR-0016 a frame applies exactly its commit set (the 168-entry
+> event queue's occupancy at the tick); the costliest set, 168 occupied
+> strikes, costs 37,632 event clocks alone, exceeding the 32,768-clock
+> window. With all H03 rows and a reserved patch commit the demand is 50,113
+> (margin −17,345). The exhaustive all-input WCET is NO_VERDICT at both
+> clocks. The historical 16/16/16 vector fits at 24.576 MHz (+15,423).
 >
 > The idle-frame arithmetic (12,333 clocks at arbitrary phase / 12,332
 > whole-period = 75.27%) would "close" 12.288 MHz only by dropping the event
 > rows — the forbidden average-case argument issue #25's negative control
 > rejects. Polyphony (16 voices, DEC-003), six operators (DEC-002), and 48 kHz
 > (DEC-009) remain fixed. Measured RTL probes on `rtl/dx7_core.v` at 24.576 MHz
-> observe `OVERRUN = 0` across all 9 exercised boundary/burst cases (peak 8,290
-> busy clocks on the mixed CC123 frame), while the all-input RTL deadline
+> observe `OVERRUN = 0` across all 13 exercised boundary/burst cases (peak
+> 7,588 busy clocks on the mixed CC123 frame), while the all-input RTL deadline
 > remains **NO_VERDICT** and ss-corner physical timing closure belongs to H10
 > (deferred under DR-0013).
 
@@ -131,37 +135,51 @@ In `rtl/dx7_core.v`:
   sets sticky `st_overflow <= 1` and is **rejected at `evq` even on a
   simultaneous `wc_pop_fire`** (`dx7_core.v:1445,1566,1580`), while that cycle's
   pop decrements `evq_cnt` to `167` and frees space for *later* cycles.
-- **Drain-until-empty pop loop (`F_EVPOP`) and occupied allocator:** `F_COMMIT`
+- **Commit-set pop loop (`F_EVPOP`, DR-0016) and occupied allocator:** `F_COMMIT`
   runs at offset `0` (`SEC=1, A=0x42` bypasses `evq`, so `shd_commit = 1` can
-  coincide with `evq_open = 168`), and `F_EVPOP` begins at offset `1`, popping
-  until `evq_empty` (`evq_cnt == 0`). With all 16 voices occupied and sounding,
+  coincide with `evq_open = 168`) and captures the frame's **commit set**:
+  `evq_pop_budget` = the `evq` occupancy when that cycle ends, i.e. every
+  `SEC=0` write whose SPI completion fell in the closing frame (a completion
+  one clock before the tick is still in the skid FIFO at the tick and drains
+  into `evq` during the tick cycle; one *on* the tick drains during
+  `F_COMMIT`). `F_EVPOP` begins at offset `1` and applies exactly that many
+  entries; a completion one clock after the tick or later waits for the next
+  frame tick, and `evq_rp` never advances without an applying pop. With all
+  16 voices occupied and sounding,
   each raw `EA_NOTEON` enters `F_ALLOC` (`!free_found`, `match_found ||
   steal_found`, `kind = 1`) and completes a strike in **26 core clocks** (under
   a completely silent patch where `sounding == 0 && in_rel == 0`, `F_ALLOC`
-  exits in 2 clocks with 0 strikes). Pops free queue slots for later arrivals. The 26-clock strike
-  derivation applies to the all-note-on sequences below. A longer service
-  time for a different event can keep the queue active for another arrival.
+  exits in 2 clocks with 0 strikes). Because nothing admitted after the tick
+  is popped in the same frame, the pops in a frame are exactly its commit
+  set, bounded by `EVQ_DEPTH = 168` and, from a non-overrunning prior frame,
+  by that frame's admissions (`85` at 12.288 MHz). The 26-clock strike
+  derivation applies to the all-note-on sequences below.
 
-| Clock (`W`) | Frame `N−1` (`evq_open` → admits → pops → `evq_close`) | Frame `N` `skid_open` / `evq_open` | Frame `N` completions / `evq` admits / `evq` rej | Frame `N` pops (`note_on` / `note_off` / `ctrl`) | Frame `N` `evq_close` / `skid_close` |
-|---|---|---:|---:|---:|---:|
-| 12.288 MHz (`16,384`, clean prior) | `0 → 85 → 0 → 85` | `0 / 85` | `84 / 84 / 0` (`d_1 = 108`) | **`98` (`98 / 0 / 0`)** | `71 / 0` |
-| 24.576 MHz (`32,768`, clean prior) | `0 → 168 → 0 → 168` | `0 / 168` | `169 / 169 / 0` (`d_1 = 2`) | **`194` (`194 / 0 / 0`)** | `143 / 0` |
+| Clock (`W`) | Frame `N−1` (`evq_open` → admits → pops → `evq_close`) | Frame `N` `skid_open` / `evq_open` | Frame `N` completions / `evq` admits / `evq` rej | Frame `N` commit set = pops (`note_on` / `note_off` / `ctrl`) | Frame `N` `evq_close` / `skid_close` |
+|---|---|---|---:|---:|---:|
+| 12.288 MHz (`16,384`, clean prior) | `0 → 85 → 0 → 85` | `0 / 85` | `85 / 85 / 0` | **`85` (`85 / 0 / 0`)** | `85 / 0` |
+| 24.576 MHz (`32,768`, clean prior) | `0 → 168 → 0 → 168` | `0 / 168` | `169 / 168 / 1` | **`168` (`168 / 0 / 0`)** | `168 / 0` |
 
-In the mixed `carry_cc123_337` run, only the first of the 337 writes changes
-to CC123 (all notes off). The release scan wraps with slot 15 held. Frame 4
-opens with 168 entries, admits 169, pops 194 strikes and one controller,
-and closes with 142. Frame 5 pops those 142 strikes and closes empty.
-Both carry runs record zero patch commits in frame 4. The extra controller
-raises event demand from 43,456 to 43,488 clocks.
+The 24.576 MHz row is the measured `carry_replenish_337` frame 4: the
+opening 168 entries are the whole commit set, the 169 same-frame arrivals
+are admitted only as pops free slots, and the 169th meets the refilled
+queue and is **rejected at `evq_full`** (DR-0015, `OVERFLOW` set) — nothing
+accepted in frame 4 is applied in frame 4. (Before #350 the drain-until-empty
+loop popped `194` = `168 + 26` same-frame arrivals one frame early; that
+schedule is retained only as the `-DH03_MUTATE_DRAIN_UNTIL_EMPTY` negative
+control.) In the mixed `carry_cc123_337` run only the first write is CC123
+(all notes off): frame 4 spends its set of 167 strikes + one controller
+(`37,440` event clocks, below the 168-strike set), rejects the 169th arrival
+and closes with 168; frame 5 applies those 168. Both carry runs record zero
+patch commits in frame 4.
 
-**Unresolved paper conservation upper bound:** Under H03's `derived_estimate`
-`224` clk/note-on (`> 194` clk/arrival), service would be slower than arrival
-so `evq` would not empty mid-frame. Queue conservation (`Q_open + E_admitted`)
-alone bounds queued note-ons in one frame to **`168 + 169 = 337`** at
-24.576 MHz (`87,969` clocks, margin **`−55,201`**) and **`85 + 84 = 169`** from
-a clean prior frame at 12.288 MHz (`50,253` clocks, margin **`−33,869`**; or
-`168 + 85 = 253` from an already-full `evq`, `69,069` clocks, margin
-**`−52,685`**).
+**Paper conservation bound (DR-0016):** the commit set is the occupancy at
+the tick, so without any assumption about the RTL's 26-clock strike time a
+frame applies at most **`168`** queued note-ons at 24.576 MHz (`50,113`
+clocks with reserves, margin **`−17,345`**) and at most **`85`** from a
+clean prior frame at 12.288 MHz (`31,437` clocks, margin **`−15,053`**; a
+full `evq` is unreachable there under compliant SCK). The pre-#350
+`168 + 169 = 337` bound assumed mid-frame replenishment and is superseded.
 
 ### 2.3 Planning rows for the raw-wire witnesses
 
@@ -175,15 +193,15 @@ a clean prior frame at 12.288 MHz (`50,253` clocks, margin **`−33,869`**; or
 | 6 | Pitch-mod application (`pitch_mod_application`) | 8 (`derived_estimate`) | 16 | **128** | log-domain add, all notes |
 | 7 | Amp-mod application (`amp_mod_application`) | 4 (`derived_estimate`) | 96 | **384** | per-op gain modification once per frame |
 | 8 | Control-tail state commits (`control_tail_commits`) | 1 (`structural`) | 112 | **112** | 96 env + 16 pitch-EG register writes |
-| 9 | Note-on application (`note_on_application`) | 224 (`derived_estimate`) | 98 @12.288 / 194 @24.576 | **21,952 / 43,456** | occupied strikes in the 12.288 MHz paper witness and the 24.576 MHz mixed probe (§2.2, DR-0015) |
+| 9 | Note-on application (`note_on_application`) | 224 (`derived_estimate`) | 85 @12.288 / 168 @24.576 | **19,040 / 37,632** | the frame's commit set, bounded by the 168-entry `evq` and the prior frame's 85 admissions (§2.2, DR-0016) |
 | 10 | Note-off application (`note_off_application`) | 48 (`derived_estimate`) | 0 | **0** | Both selected witnesses contain zero note-offs. |
-| 11 | Controller events (`controller_events`) | 32 (`derived_estimate`) | 0 / 1 | **0 / 32** | CC123 popped in the mixed 24.576 MHz frame |
+| 11 | Controller events (`controller_events`) | 32 (`derived_estimate`) | 0 | **0** | a controller pop costs less than a note-on, so the costliest 168-entry set is all note-ons; the mixed frame is a second witness |
 | 12 | Patch-commit bookkeeping (`patch_commit`) | 64 (`derived_estimate`) | 1 | **64** | atomic generation swap (`SEC=1` `0x42` bypasses `evq`, DEC-019) |
 | 13 | Per-note convert + mix (`mix_convert`) | 2 (`derived_estimate`) | 1,024 | **2,048** | 16 notes × 64 samples, serialized (NUM-010) |
 | 14 | I2S sample loads (`i2s_loads`) | 1 (`structural`) | 64 | **64** | one registered load per sample |
 | 15 | SPI write-queue drain (`write_queue_drain`) | 1 (`structural`) | 85 @12.288 / 169 @24.576 | **85 / 169** | `1 + floor((W − 1) / 194)` arbitrary-phase half-open bound (§2.1) |
 | 16 | Frame controller overhead (`frame_controller_overhead`) | 4 (`structural`) | 1 | **4** | 1 tick + 3-stage H01 latency, once per frame |
-| | **Total including one reserved commit and maximum drains** | | | **34,349 @12.288 / 55,969 @24.576** | |
+| | **Total including one reserved commit and maximum drains** | | | **31,437 @12.288 / 50,113 @24.576** | |
 
 ### 2.4 Separate pricing: raw wire witnesses, supplied host (`host.py`), and 16/16/16 regression
 
@@ -217,11 +235,10 @@ address. The 91/183 pops assume translated, unmatched RTL note-offs with
 | EE 100 raw note-ons + original non-event rows (`17,344 − 4,864 + 100 × 224`) | 24.576 MHz | 32,768 | 34,880 | 106.45% | **−2,112** | **FAIL** |
 | Probe Frame 4 isolated 100 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 34,648 | 105.74% | **−1,880** | **FAIL** |
 | Probe Frame 4 isolated 168 raw note-ons (`0` drains, `0` commit) | 24.576 MHz | 32,768 | 49,880 | 152.22% | **−17,112** | **FAIL** |
-| Raw wire full opening queue (`85` / `168` note-ons + commit + drain) | 12.288 / 24.576 | 16,384 / 32,768 | 31,437 / 50,113 | 191.88% / 152.93% | **−15,053 / −17,345** | **FAIL** |
-| **All-note-on carry witnesses with planning reserves (`98` / `194` strikes)** | **12.288 / 24.576** | **16,384 / 32,768** | **34,349 / 55,937** | **209.65% / 170.71%** | **−17,965 / −23,169** | **FAIL** |
-| Mixed CC123 frame 4 (194 strikes, 1 controller, 169 drains, 0 commits) | 24.576 MHz | 32,768 | 55,905 | 170.61% | **−23,137** | **FAIL** |
-| Mixed CC123 frame with the §2.3 patch-commit reserve | 24.576 MHz | 32,768 | 55,969 | 170.80% | **−23,201** | **FAIL** |
-| Raw wire unresolved paper conservation bound (`169` clean [`253` full] / `337` note-ons) | 12.288 / 24.576 | 16,384 / 32,768 | 50,253 / 87,969 | 306.72% / 268.46% | **−33,869 / −55,201** | **FAIL** |
+| Raw wire full opening queue = commit set (`85` / `168` note-ons + commit + drain) | 12.288 / 24.576 | 16,384 / 32,768 | 31,437 / 50,113 | 191.88% / 152.93% | **−15,053 / −17,345** | **FAIL** |
+| Raw wire paper conservation bound = commit set (`85` clean / `168` note-ons, no strike-time assumption) | 12.288 / 24.576 | 16,384 / 32,768 | 31,437 / 50,113 | 191.88% / 152.93% | **−15,053 / −17,345** | **FAIL** |
+| Mixed CC123 frame 4 (167 strikes, 1 controller, 169 drains, 0 commits) | 24.576 MHz | 32,768 | 49,857 | 152.12% | **−17,089** | **FAIL** |
+| Mixed CC123 frame with the §2.3 patch-commit reserve | 24.576 MHz | 32,768 | 49,921 | 152.32% | **−17,153** | **FAIL** |
 
 **Family calibration (issue #25 acceptance):** the sibling parasynth monosynth
 spends ~154/256 clk/frame (~60%) *on average* for one paraphonic voice + drums,
@@ -249,8 +266,8 @@ resolutions:
 3. **Eval-read vs env-write** — **slot disjointness**: eval pass owns read
    ports during eval slots; control-tail writes (96 env + 16 pitch-EG) and
    event commits run in disjoint windows.
-4. **No same-cycle dual write** — even at 194 strikes × 7 bank writes = 1,358
-   event writes, `6,144 + 1,024 + 112 + 1,358 = 8,638` writes (7,328 on the
+4. **No same-cycle dual write** — even at 168 strikes × 7 bank writes = 1,176
+   event writes, `6,144 + 1,024 + 112 + 1,176 = 8,456` writes (7,328 on the
    historical 48-event vector) stay well below 16,384 / 32,768 available slots;
    this write count covers the all-note-on witness.
 
@@ -275,9 +292,16 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
 
 - **Application timing (DEC-014, NUM-011).** An event received in frame *N*
   must first affect sample 0 of frame *N+1*, as specified in §4.5.
-  **RTL conformance FAIL.** `F_EVPOP` drains until empty. Frame 4 of
-  `carry_replenish_337` pops 194 events from an opening queue of 168, so 26
-  same-frame admissions enter application one frame early.
+  **RTL conformance PASS (DR-0016, #350).** The frame's commit set is the
+  `evq` occupancy captured when `F_COMMIT` ends (every completion of the
+  closing frame, including one still in the skid FIFO at `frame_tick`);
+  `F_EVPOP` applies exactly that set. Frame 4 of `carry_replenish_337` now
+  pops its 168 opening entries and applies none of the 169 same-frame
+  arrivals; four `tick_edge` probes (completion one clock before / on / one
+  clock after `frame_tick`, and during the drain of a full set) place the
+  first differing compute sample — against a control core without the event
+  — at sample 0 of the following frame. Control:
+  `-DH03_MUTATE_DRAIN_UNTIL_EMPTY` fails the boundary assertion.
 - **Two-stage buffering (`skid` + `evq`):** writes land in a **skid FIFO
   (depth 8 × 49 bits)** and drain at 1 write/clk. At `>= 194` core clocks per
   transaction, `skid_cnt <= 1` (skid overflow is unreachable at compliant SCK).
@@ -288,9 +312,16 @@ provenance + requalification per DR-0002). **SCK ≤ f_core/4**: 6.144 MHz at
   `wc_pop_fire` cycle — setting sticky `OVERFLOW` (DR-0015).
 - **Overflow policy (DEC-014).** Report explicit rejection in the sticky
   `OVERFLOW` status bit, clear it on read, and have the host retry the dropped
-  write. Silent drops and deferral are forbidden. **RTL conformance FAIL.**
-  H08 F-OVF-1 observes `OVERFLOW` on two successive reads. Pad reset clears
-  the bit. Changing either interface rule requires an operator decision.
+  write. Silent drops and deferral are forbidden. **RTL conformance PASS
+  (DR-0016, #350).** A status read is a transaction that clocked ≥ 32 SCK
+  rising edges after its last 48-bit frame (a write transaction never
+  consumes the flag). Under the as-built F-STA-1 snapshot-at-transaction-end,
+  the read returning 1 keeps its captured word while the next snapshot shows
+  the consumed state; a drop during (or coincident with) the consuming read
+  is not in that word and stays set for the next response. H08 `inj-ovf`
+  reads 1 then 0 without pad reset, re-reads 1 after a second drop, applies
+  a rejected write's retry exactly once, and retains the pad-reset/FRESH
+  canary; `-DH08_MUTATE_OVF_RESET_ONLY` fails the clear-on-read assertion.
 - **Determinism & performance controls:** every accepted event appears in the
   ordered application trace (DEC-017); note on/off, velocity, sustain
   (DEC-018), pitch bend, mod wheel, aftertouch, volume, all-sound-off
@@ -367,7 +398,7 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
 | `spi_ctl` | SPI slave, 48-bit frames, skid queue, continuous drain, status word | core clock; pins through 2-flop syncs; pad reset only | `wr_valid`/`wr_addr`/`wr_data`; MISO status at CS_N fall | pin-to-acceptance + drain-order bench; event traces reproduced in order (`dir-base`, `ev-repeated-note`, `perf-transpose-12`) |
 | `i2s_tx` | I2S transmitter, BCLK/LRCLK from counter bits, 1 load/sample | core clock; pad reset | sample-load handshake | decoded-wire vs model bench; H07/H09 latency measurement |
 
-## 6. STALE rules and DR-0015 evidence disposition
+## 6. STALE rules and DR-0015 / DR-0016 evidence disposition
 
 - **Contract change:** any change to `docs/CONTRACT-CORE-v1.md` or
   `spec/core-contract-v1.json` **after H04–H07 implementation starts**
@@ -381,7 +412,8 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
     whole-period bound and does not cover 169 arbitrary-phase completions or
     194 raw-wire `EA_NOTEON` strikes. H07's **RTL-vs-frozen-model PCM
     bit-exactness** across its 34 vectors is unaffected (`rtl/dx7_core.v`
-    unchanged at `f33cecbd…`).
+    was unchanged at `f33cecbd…`; since #350 the core is `80cb5c3e6f09…` and
+    H07's bit-exactness evidence is STALE pending the DR-0016 refreeze).
   - **H08 pin burst-bound citations (`docs/H08-PIN.md`, `tests/test_h08.py`) —
     `STALE`:** citations treating H03 §4.2's 168-period bound as unoverflowable
     under compliant SPI rate are STALE (a 169th `SEC=0` write into an unpopped
@@ -390,6 +422,23 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
   - **H01, H02, H04, H05, H06 slice evidence — unaffected** (`sha256` anchors
     verified; standalone slice timings remain slice bounds, not an integrated
     all-input WCET proof).
+- **DR-0016 STALE disposition (#350, core `80cb5c3e6f09…`):**
+  - **Both DR-0015 interface conformance FAILs are closed** by the RTL change
+    (`rtl/dx7_core.v` is no longer `f33cecbd…`); the H03 probe (13 runs plus
+    the three drain-until-empty control runs) and the H08 `ovf` /
+    `ovf-combined` injections are refreshed on the new core, with the
+    `-DH08_MUTATE_OVF_RESET_ONLY` control failing as required.
+  - **Core-refreeze evidence produced on `f33cecbd…` — `STALE` as evidence
+    about the current core** (DR-0012's standing rule): the Icarus
+    functional-verification report and the `rtl-exact` capability stamp
+    (`evidence/t1-functional/report.json`,
+    `evidence/capabilities/rtl-exact.json`), the H07 battery runs and
+    synthesis report, the exp-range refreeze evidence, the H10 bundle and
+    report. They were **NOT_RUN** in the #350 session (the FV lane alone is
+    ~35 min of Icarus plus controls) and must be regenerated on the new pin;
+    `make test-fast` reports the `rtl-exact` stamp `STALE` until then. The
+    `dir-base` vector re-rendered on the new core is byte-identical to the
+    committed stream; the other H07/H08 vectors were not re-run.
 - **Artifact drift:** drift of any hash in `depends_on` (N08 bundle, numeric
   profile, H01/H02 evidence, H03 SPI admission probe) fails
   `tools/h03_budget_check.py` and marks every H03-derived budget STALE.
@@ -426,7 +475,8 @@ python3 evidence/h03-event-admission/run_probe.py --check
 | `spec/core-contract-v1.signoff.json` | generated signoff item 6 view (`tools/gen_item6_view.py`) |
 | `docs/decision-records/0008-core-schedule-contract.md` | original adoption record and clock-target scope |
 | `docs/decision-records/0015-h03-admission-budget-reconciliation.md` | §6 post-implementation admission/budget amendment |
-| `evidence/h03-event-admission/tb_event_admission.sv` + `results.json` | Verilator 5.050 SPI admission/carry-over probe (9 exercised 24.576 MHz runs) |
+| `docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md` | DEC-014 commit set and clear-on-read OVERFLOW restored in the RTL; commit-set budget and core-refreeze STALE disposition |
+| `evidence/h03-event-admission/tb_event_admission.sv` + `results.json` | Verilator 5.050 SPI admission/commit-boundary probe (13 exercised 24.576 MHz runs + 3 drain-until-empty control runs) |
 | `evidence/h01-operator-probe/synth_report.json` | measured 1 clk/eval anchor (sha256-pinned) |
 | `evidence/h02-storage-probe/storage_synth_report.json` | measured storage/port anchor (sha256-pinned) |
 | `reference/release/manifest.json` | frozen conformance oracle binding (bundle sha256-pinned) |

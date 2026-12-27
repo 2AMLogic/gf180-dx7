@@ -1,12 +1,13 @@
-"""H03 core-contract tests (issues #25, #339; DR-0008 / DR-0015).
+"""H03 core-contract tests (issues #25, #339, #350; DR-0008 / DR-0015 / DR-0016).
 
 Covers, per issue #25 and issue #339 acceptance:
   - independent first-principles recomputation of:
       * half-open frame SPI completions 1 + floor((W - 1) / 194) -> 85 and 169
         (a completion at offset W belongs to the next frame);
       * reachable raw-wire event-application witnesses across adjacent frames
-        (opening occupancy, admissions, pops by event type, closing occupancy,
-        simultaneous pop+push rejection at full occupancy, skid stage in-flight);
+        under the DEC-014 commit set (opening occupancy = pops, admissions,
+        closing occupancy, simultaneous pop+push rejection at full occupancy,
+        skid stage in-flight); no mid-pop replenishment since DR-0016;
       * separate pricing of raw wire commands vs supplied host (host.py: 8
         writes per note-on, 1 per note-off/controller -> 160 writes for 16/16/16);
       * historical 16/16/16 regression vector under both original whole-period
@@ -44,6 +45,12 @@ DOC_PATH = os.path.join(REPO, "docs", "CONTRACT-CORE-v1.md")
 DR0015_PATH = os.path.join(
     REPO, "docs", "decision-records", "0015-h03-admission-budget-reconciliation.md"
 )
+DR0016_PATH = os.path.join(
+    REPO,
+    "docs",
+    "decision-records",
+    "0016-next-frame-commits-and-clear-on-read-overflow.md",
+)
 PROBE_RESULTS_PATH = os.path.join(
     REPO, "evidence", "h03-event-admission", "results.json"
 )
@@ -73,59 +80,24 @@ def max_completions_half_open(window_clks, period_clks):
     return 1 + (window_clks - 1) // period_clks
 
 
-def rtl_max_noteon_pops_from_clean_prior(
-    window_clks, period_clks, evq_depth, strike_clks
-):
-    """Independent derivation of max single-frame occupied-note-on pops in
-    dx7_core.v when the prior frame finished F_EVPOP (no prior overrun).
+def rtl_max_noteon_pops_commit_set(window_clks, period_clks, evq_depth):
+    """Independent derivation of max single-frame note-on pops in
+    dx7_core.v under the DEC-014 commit set (DR-0016, issue #350).
 
-    In Frame N-1 ([-W, 0)), F_EVPOP exits no earlier than offset -W + 1, so
-    drains accumulating into Frame N's opening occupancy Q_open lie in
-    [-W + 2, -1], giving Q_open <= min(evq_depth, 1 + (W - 3) // P).
-    In Frame N ([0, W)):
-      - if Q_open == evq_depth, offsets 0 (F_COMMIT) and 1 (first F_EVPOP) see
-        evq_full == 1 (even on simultaneous wc_pop_fire at offset 1), so the
-        first admitted drain in Frame N is at offset d1 >= max(2, -W + 2 + Q_open * P);
-      - if Q_open < evq_depth, d1 >= max(0, -W + 2 + Q_open * P).
-    With m >= 0 mid-pop admissions before F_EVPOP sees evq_empty at 1 + S*(Q_open+m),
-    the m-th drain at d1 + P*(m - 1) must satisfy d1 + P*(m - 1) <= S*(Q_open + m - 1).
-    """
-    max_q_open = min(evq_depth, 1 + (window_clks - 3) // period_clks)
-    best = (0, 0, 0, 0)  # (pops, q_open, e_admitted, q_close)
-    for q_open in range(max_q_open + 1):
-        min_d1_phase = (-window_clks + 2) + q_open * period_clks
-        d1 = max(2 if q_open == evq_depth else 0, min_d1_phase)
-        if d1 >= window_clks:
-            e_adm = 0
-        else:
-            e_adm = 1 + (window_clks - 1 - d1) // period_clks
-        m = 0
-        if q_open > 0:
-            while m + 1 <= e_adm:
-                dm_next = d1 + period_clks * m
-                if dm_next <= strike_clks * (q_open + m):
-                    m += 1
-                else:
-                    break
-        elif d1 == 0 and e_adm >= 1:
-            # Drain at offset 0 (during F_COMMIT) lands in evq before F_EVPOP at offset 1.
-            m = 1
-            while m + 1 <= e_adm:
-                dm_next = d1 + period_clks * m
-                if dm_next <= strike_clks * m:
-                    m += 1
-                else:
-                    break
-        pops = q_open + m
-        q_close = q_open + e_adm - pops
-        assert 0 <= q_close <= evq_depth
-        if pops > best[0] or (pops == best[0] and q_open > best[1]):
-            best = (pops, q_open, e_adm, q_close)
+    F_EVPOP applies exactly the evq occupancy captured when the frame's
+    F_COMMIT cycle ends, so pops == opening occupancy. From a non-overrunning
+    prior frame that occupancy is the previous frame's admissions, bounded by
+    1 + floor((W - 1) / P) completions and by the evq depth; the closing
+    occupancy is this frame's admitted arrivals (a 169th arrival into an
+    unpopped 168-entry queue is rejected, DR-0015)."""
+    e_adm = max_completions_half_open(window_clks, period_clks)
+    q_open = min(evq_depth, e_adm)
+    admitted = min(q_open, e_adm)
     return {
-        "pops": best[0],
-        "evq_open": best[1],
-        "evq_admitted": best[2],
-        "evq_close": best[3],
+        "pops": q_open,
+        "evq_open": q_open,
+        "evq_admitted": admitted,
+        "evq_close": admitted,
     }
 
 
@@ -197,36 +169,38 @@ class TestBudgetArithmetic(unittest.TestCase):
         self.assertTrue(ev["simultaneous_pop_on_full_evq_rejected"])
         self.assertEqual(ev["skid_max_in_flight_compliant"], 1)
 
-        w12 = rtl_max_noteon_pops_from_clean_prior(16384, 194, 168, 26)
-        w24 = rtl_max_noteon_pops_from_clean_prior(32768, 194, 168, 26)
+        # DR-0016: no mid-pop replenishment; the commit set is the opening
+        # occupancy (the pre-#350 drain-until-empty model reached 98 / 194)
+        w12 = rtl_max_noteon_pops_commit_set(16384, 194, 168)
+        w24 = rtl_max_noteon_pops_commit_set(32768, 194, 168)
+        self.assertEqual(w12, {"pops": 85, "evq_open": 85, "evq_admitted": 85, "evq_close": 85})
         self.assertEqual(
-            w12, {"pops": 98, "evq_open": 85, "evq_admitted": 84, "evq_close": 71}
+            w24, {"pops": 168, "evq_open": 168, "evq_admitted": 168, "evq_close": 168}
         )
-        self.assertEqual(
-            w24, {"pops": 194, "evq_open": 168, "evq_admitted": 169, "evq_close": 143}
-        )
+        self.assertEqual(max_completions_half_open(32768, 194), 169)
 
         rows = {r["id"]: r for r in self.spec["budget_worst_case"]["rows"]}
         self.assertEqual(rows["note_on_application"]["unit_clks"], 224)
         self.assertEqual(rows["note_off_application"]["unit_clks"], 48)
         self.assertEqual(rows["controller_events"]["unit_clks"], 32)
-        self.assertEqual(rows["note_on_application"]["count_12m288"], 98)
-        self.assertEqual(rows["note_on_application"]["count_24m576"], 194)
+        self.assertEqual(rows["note_on_application"]["count_12m288"], 85)
+        self.assertEqual(rows["note_on_application"]["count_24m576"], 168)
         self.assertEqual(rows["note_off_application"]["count"], 0)
         self.assertEqual(rows["controller_events"]["count_12m288"], 0)
-        self.assertEqual(rows["controller_events"]["count_24m576"], 1)
+        # the costliest 168-entry commit set is all note-ons (DR-0016)
+        self.assertEqual(rows["controller_events"]["count_24m576"], 0)
 
     def test_row_arithmetic_totals_and_planning_verdicts(self):
         rc = recompute(self.spec)
         t = self.spec["budget_worst_case"]["totals"]
         self.assertEqual(t["clocks_12m288"], rc["totals"]["12m288"])
         self.assertEqual(t["clocks_24m576"], rc["totals"]["24m576"])
-        self.assertEqual(t["clocks_12m288"], 34349)
-        self.assertEqual(t["clocks_24m576"], 55969)
-        self.assertAlmostEqual(t["utilization_12m288"], 34349 / 16384)
-        self.assertAlmostEqual(t["utilization_24m576"], 55969 / 32768)
-        self.assertEqual(t["margin_12m288"], -17965)
-        self.assertEqual(t["margin_24m576"], -23201)
+        self.assertEqual(t["clocks_12m288"], 31437)
+        self.assertEqual(t["clocks_24m576"], 50113)
+        self.assertAlmostEqual(t["utilization_12m288"], 31437 / 16384)
+        self.assertAlmostEqual(t["utilization_24m576"], 50113 / 32768)
+        self.assertEqual(t["margin_12m288"], -15053)
+        self.assertEqual(t["margin_24m576"], -17345)
         self.assertEqual(t["verdict_12m288"], "FAIL")
         self.assertEqual(t["verdict_24m576"], "FAIL")
 
@@ -294,14 +268,24 @@ class TestBudgetArithmetic(unittest.TestCase):
             raw["probe_168_note_on_application_frame"]["margin_24m576"], -17112
         )
 
-        # Unresolved paper queue-conservation upper bound (224 > 194 clk):
+        # Paper conservation bound under the commit set (DR-0016): the set is
+        # the occupancy at the tick, bounded by the 168-entry evq and, from a
+        # clean prior frame, by that frame's 85 admissions at 12.288 MHz.
         ub = raw["unresolved_paper_conservation_upper_bound"]
-        self.assertEqual(ub["max_queued_note_ons_24m576"], 337)
-        self.assertEqual(ub["clocks_24m576"], 12312 + 169 + 337 * 224)
-        self.assertEqual(ub["margin_24m576"], 32768 - 87969)
-        self.assertEqual(ub["max_queued_note_ons_12m288_clean_prior"], 169)
-        self.assertEqual(ub["clocks_12m288_clean_prior"], 12312 + 85 + 169 * 224)
-        self.assertEqual(ub["margin_12m288_clean_prior"], 16384 - 50253)
+        self.assertEqual(ub["max_queued_note_ons_24m576"], 168)
+        self.assertEqual(ub["clocks_24m576"], 12312 + 169 + 168 * 224)
+        self.assertEqual(ub["margin_24m576"], 32768 - 50113)
+        self.assertEqual(ub["max_queued_note_ons_12m288_clean_prior"], 85)
+        self.assertEqual(ub["clocks_12m288_clean_prior"], 12312 + 85 + 85 * 224)
+        self.assertEqual(ub["margin_12m288_clean_prior"], 16384 - 31437)
+        cs = raw["all_note_on_commit_set_witness"]
+        self.assertEqual(cs["24m576"], {
+            "skid_open": 0, "evq_open": 168, "completions": 169, "evq_admitted": 168,
+            "evq_rejected": 1, "pops_noteon": 168, "evq_close": 168, "skid_close": 0,
+            "clocks": 50113, "margin": -17345, "verdict": "FAIL"})
+        self.assertEqual(cs["12m288"]["pops_noteon"], 85)
+        self.assertEqual(raw["mixed_cc123_frame_4"]["event_clks"], 167 * 224 + 32)
+        self.assertEqual(raw["mixed_cc123_frame_4"]["clocks_24m576"], 12248 + 169 + 167 * 224 + 32)
 
         # Supplied host (src/gf180_dx7/host.py): 8 writes/note-on, 1/note-off, 1/controller, 1 poll
         host = bw["supplied_host_pricing"]
@@ -380,11 +364,24 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
             "sim_pop_reject_170",
             "carry_replenish_337",
             "carry_cc123_337",
+            "tick_edge_before",
+            "tick_edge_on",
+            "tick_edge_after",
+            "tick_edge_drain",
         ):
             self.assertIn(required_id, runs)
             run = runs[required_id]
             self.assertEqual(run["final_sticky_overrun"], 0)
+            self.assertEqual(run["commit_boundary"], "PASS", required_id)
             for fr in run["frames"]:
+                # DEC-014 commit boundary: the set is the opening occupancy
+                # plus the F_COMMIT-cycle admission, spent exactly, with no
+                # same-frame application and no pop-less pointer advance
+                self.assertEqual(fr["pops_early"], 0, (required_id, fr["frame"]))
+                self.assertEqual(fr["rp_lost"], 0, (required_id, fr["frame"]))
+                if fr["budget"] >= 0:
+                    self.assertEqual(fr["budget"], fr["evq_open"] + fr["admits_off0"])
+                    self.assertEqual(fr["pops_noteon"] + fr["pops_other"], fr["budget"])
                 # Skid conservation
                 drains = fr["drains_sec0"] + fr["drains_sec1"]
                 self.assertEqual(
@@ -413,6 +410,9 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
         self.assertEqual((pmax[3]["first_push"], pmax[3]["last_push"]), (0, 32592))
         self.assertEqual(pmax[3]["completions"], 169)
         self.assertEqual(pmax[4]["first_push"], 18)
+        # the frame-4 arrival at offset 18 is not applied in frame 4
+        self.assertEqual((pmax[4]["pops_noteon"], pmax[4]["evq_close"]), (168, 1))
+        self.assertEqual((pmax[5]["pops_noteon"], pmax[5]["evq_close"]), (1, 0))
 
         sstr = {f["frame"]: f for f in runs["skid_straddle_169"]["frames"]}
         self.assertEqual(sstr[2]["first_push"], 32767)
@@ -422,15 +422,43 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
 
         simr = {f["frame"]: f for f in runs["sim_pop_reject_170"]["frames"]}
         self.assertEqual(simr[4]["first_push"], 0)  # offset 32768 of Frame 3 -> Frame 4
-        self.assertEqual(simr[4]["sim_pop_rej"], 1)
-        self.assertEqual(simr[4]["strikes"], 169)
+        self.assertEqual(simr[4]["sim_pop_rej"], 1)  # DR-0015: rejected despite the pop
+        self.assertEqual(simr[4]["strikes"], 168)   # nothing admitted in frame 4 applies there
+        self.assertEqual(simr[4]["evq_close"], 2)
+        self.assertEqual((simr[5]["pops_noteon"], simr[5]["evq_close"]), (2, 0))
+        retry = runs["sim_pop_reject_170"]["retry"]
+        self.assertEqual((retry["reject_frame"], retry["retry_admit_frame"],
+                          retry["retry_pop_frame"], retry["pops"]), (4, 4, 5, 1))
 
+        # the historical frame 4: 168 opening entries, 169 same-frame arrivals,
+        # none applied early; the 169th meets the still-full queue (DR-0015)
         crep = {f["frame"]: f for f in runs["carry_replenish_337"]["frames"]}
         self.assertEqual(crep[4]["evq_open"], 168)
-        self.assertEqual(crep[4]["evq_admit"], 169)
-        self.assertEqual(crep[4]["strikes"], 194)
-        self.assertEqual(crep[4]["evq_close"], 143)
-        self.assertEqual(runs["carry_replenish_337"]["final_sticky_overflow"], 0)
+        self.assertEqual(crep[4]["evq_admit"], 168)
+        self.assertEqual(crep[4]["evq_rej"], 1)
+        self.assertEqual(crep[4]["pops_noteon"], 168)
+        self.assertEqual(crep[4]["strikes"], 168)
+        self.assertEqual(crep[4]["evq_close"], 168)
+        self.assertEqual(crep[5]["pops_noteon"], 168)
+        self.assertEqual(runs["carry_replenish_337"]["final_sticky_overflow"], 1)
+
+        # tick-edge placements: completion -> admission the next clock ->
+        # pop at offset 1 of the following frame -> first differing compute
+        # sample 0 of that frame, against the control core
+        expected = {
+            "tick_edge_before": (3, 32766, 3, 32767, 4),
+            "tick_edge_on": (3, 32767, 4, 0, 4),
+            "tick_edge_after": (4, 0, 4, 1, 5),
+            "tick_edge_drain": (4, 493, 4, 494, 5),
+        }
+        for rid, (pf, po, af, ao, popf) in expected.items():
+            e = runs[rid]["edge"]
+            self.assertEqual((e["push_frame"], e["push_off"], e["admit_frame"],
+                              e["admit_off"], e["pop_frame"], e["pop_off"], e["pops"],
+                              e["diff_frame"], e["diff_sample"]),
+                             (pf, po, af, ao, popf, 1, 1, popf, 0), rid)
+            self.assertNotEqual(e["ctl_sample0"], 0, rid)
+        self.assertEqual(runs["tick_edge_drain"]["frames"][1]["pops_noteon"], 168)
 
     def test_mixed_frame_exceeds_all_note_on_event_cost(self):
         runs = {r["id"]: r for r in self.probe["exercised_runs"]}
@@ -439,14 +467,12 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
             for name in ("carry_replenish_337", "carry_cc123_337")
         )
         for fr in (pure, mixed):
-            self.assertEqual(
-                (fr["evq_open"], fr["evq_admit"], fr["strikes"]), (168, 169, 194)
-            )
-            self.assertEqual((fr["commits"], fr["overrun"], fr["overflow"]), (0, 0, 0))
-        self.assertEqual(
-            (mixed["pops_cc123"], mixed["evq_close"], mixed["busy_clks"]),
-            (1, 142, 8290),
-        )
+            self.assertEqual((fr["evq_open"], fr["evq_admit"], fr["evq_rej"]), (168, 168, 1))
+            self.assertEqual((fr["commits"], fr["overrun"], fr["overflow"]), (0, 0, 1))
+            self.assertEqual(fr["budget"], 168)
+        self.assertEqual((mixed["pops_cc123"], mixed["evq_close"], mixed["busy_clks"]),
+                         (1, 168, 7588))
+        self.assertEqual((pure["strikes"], mixed["strikes"]), (168, 167))
         rows = {r["id"]: r["unit_clks"] for r in self.spec["budget_worst_case"]["rows"]}
 
         def event_cost(fr):
@@ -455,25 +481,52 @@ class TestAdmissionProbeEvidenceAndStaleDisposition(unittest.TestCase):
                 + fr["pops_cc123"] * rows["controller_events"]
             )
 
-        self.assertEqual(event_cost(pure), 43456)
-        self.assertEqual(event_cost(mixed), 43488)
-        self.assertGreater(event_cost(mixed), event_cost(pure))
+        self.assertEqual(event_cost(pure), 37632)
+        self.assertEqual(event_cost(mixed), 37440)
+        # DR-0016: the all-note-on commit set is the costliest measured mix
+        self.assertGreater(event_cost(pure), event_cost(mixed))
 
     def test_stale_and_not_run_dispositions_recorded(self):
         disp = self.spec["evidence_disposition"]
         self.assertEqual(
             disp["amendment_record"],
-            "docs/decision-records/0015-h03-admission-budget-reconciliation.md",
+            "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
         )
         self.assertTrue(os.path.isfile(DR0015_PATH))
+        self.assertTrue(os.path.isfile(DR0016_PATH))
         self.assertEqual(
             disp["rtl_measured"]["24m576_all_admissible_deadline"], "NO_VERDICT"
         )
+        self.assertEqual(disp["rtl_measured"]["24m576_commit_boundary_exercised"], "PASS")
+        self.assertEqual(disp["rtl_measured"]["24m576_commit_boundary_negative_control"], "PASS")
+        self.assertEqual(disp["rtl_measured"]["24m576_probes_exercised"], 13)
+        self.assertEqual(self.spec["amendment_issue"], 350)
+        ev = self.spec["event_interface"]
+        self.assertTrue(ev["rtl_conformance"]["commit_boundary"].startswith("PASS"))
+        self.assertTrue(ev["rtl_conformance"]["overflow_policy"].startswith("PASS"))
+        self.assertNotIn("rtl_conformance_gaps", ev)
+        # the negative control must demonstrably fail the boundary assertion
+        controls = self.probe["negative_controls"]
+        self.assertEqual({c["id"] for c in controls},
+                         {"carry_replenish_337", "tick_edge_drain", "sim_pop_reject_170"})
+        for c in controls:
+            self.assertEqual(c["status"], "PASS")
+            self.assertNotEqual(c["exit_code"], 0)
+            self.assertIn("DEC-014 commit boundary violated", c["failing_assertion"])
+            self.assertTrue(c["frame_lines"] or c["trace"])
+        crep_ctl = next(c for c in controls if c["id"] == "carry_replenish_337")
+        self.assertIn("26 pop(s) in frame 4", crep_ctl["failing_assertion"])
+        drain_ctl = next(c for c in controls if c["id"] == "tick_edge_drain")
+        self.assertTrue(any("pop frame=4" in t for t in drain_ctl["trace"]))
+        self.assertEqual(self.probe["verdicts"]["commit_boundary_exercised_24m576"], "PASS")
+        self.assertEqual(self.probe["verdicts"]["commit_boundary_negative_control_detected"], "PASS")
+
         self.assertEqual(
             disp["rtl_measured"]["12m288_rtl_deadline_and_overflow"], "NOT_RUN"
         )
         stale = {s["id"]: s for s in disp["stale_evidence"]}
         self.assertIn("h07_schedule_and_burst", stale)
+        self.assertIn("core_refreeze_f33cecbd_evidence", stale)
         self.assertIn("h08_pin_burst_bound", stale)
         for item in stale.values():
             self.assertEqual(item["status"], "STALE")
@@ -658,6 +711,9 @@ class TestToolAndControls(unittest.TestCase):
             ("rtl_measured", "24m576_overrun_exercised", 1),
             ("rtl_measured", "24m576_max_busy_clks_exercised", 0),
             ("rtl_measured", "24m576_overflow_stage", "none"),
+            ("rtl_measured", "24m576_commit_boundary_exercised", "FAIL"),
+            ("rtl_measured", "24m576_commit_boundary_negative_control", "FAIL"),
+            ("rtl_measured", "24m576_probes_exercised", 9),
         ):
             with self.subTest(field=key):
                 bad = copy.deepcopy(self.spec)
@@ -711,6 +767,7 @@ class TestDocLockstep(unittest.TestCase):
         self.assertIn("169", self.doc)
         self.assertIn("85", self.doc)
         self.assertIn("DR-0015", self.doc)
+        self.assertIn("DR-0016", self.doc)
         self.assertIn("STALE", self.doc)
         self.assertIn("NO_VERDICT", self.doc)
         self.assertIn("NOT_RUN", self.doc)

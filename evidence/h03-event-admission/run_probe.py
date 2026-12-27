@@ -1,4 +1,5 @@
-"""Build and run the H03 SPI event-admission Verilator probe (issue #339).
+"""Build and run the H03 SPI event-admission Verilator probe (issues #339,
+#350; DR-0015 / DR-0016).
 
 Modes:
   --write   compile tb_event_admission.sv, run all probe scenarios, and write
@@ -10,6 +11,18 @@ Modes:
             Exits 2 on missing verilator and 3 on a failed bench build (before
             any probe case runs), so the caller can tell a bench that could
             not run from one that ran and disagreed.
+
+Since #350 every case also asserts the DEC-014 commit boundary (no pop in
+frame N of an event admitted in frame N; the read pointer never moves without
+a pop; the commit set is spent exactly), and four `tick_edge` cases land one
+identifiable event whose SPI completion falls one clock before / on / one
+clock after frame_tick or during the drain of a full commit set, against a
+second core that receives everything but that write: the first compute sample
+the two cores differ on must be sample 0 of the frame after the one the event
+was received in.  A negative-control build (-DH03_MUTATE_DRAIN_UNTIL_EMPTY,
+the pre-#350 schedule) is compiled and run as well; its failing assertion and
+trace are retained under `negative_controls` and the probe FAILS if the
+control does not fail.
 
 Stdlib only.
 """
@@ -31,6 +44,9 @@ EVIDENCE_DIR = Path(__file__).resolve().parent
 TB_PATH = EVIDENCE_DIR / "tb_event_admission.sv"
 RESULTS_PATH = EVIDENCE_DIR / "results.json"
 BUILD_DIR = Path("build/h03-admission")
+CONTROL_DEFINE = "H03_MUTATE_DRAIN_UNTIL_EMPTY"
+CONTROL_BUILD_DIR = Path("build/h03-admission-ctl")
+CONTROL_CASES = ("carry_replenish_337", "tick_edge_drain", "sim_pop_reject_170")
 
 
 class BuildFailure(RuntimeError):
@@ -76,7 +92,7 @@ CASES = (
         "id": "phase_max_170",
         "plusargs": ["+mode=phase_max"],
         "patch": "sustained_op6_l99",
-        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32575: 169 completions land in Frame 3 at exact offsets 0, 194, ..., 32592, and the 170th lands across the boundary at Frame 4 offset 18",
+        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32575: 169 completions land in Frame 3 at exact offsets 0, 194, ..., 32592 (168 admitted, 1 rejected), and the 170th lands across the boundary at Frame 4 offset 18 and is carried to Frame 5 (not applied in Frame 4)",
     },
     {
         "id": "skid_straddle_169",
@@ -88,19 +104,43 @@ CASES = (
         "id": "sim_pop_reject_170",
         "plusargs": ["+mode=sim_pop_reject"],
         "patch": "sustained_op6_l99",
-        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32751: 168 writes fill EVQ in Frame 3 (offsets 176..32574); write #169 completes at Frame 4 offset 0 (= 32768 from Frame 3 start) and drains at Frame 4 offset 1 simultaneously with wc_pop_fire, where evq_full rejects it; write #170 at offset 194 drains at 195 after the pop freed a slot and is admitted and struck in Frame 4",
+        "stimulus": "170 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32751: 168 writes fill EVQ in Frame 3 (offsets 176..32574); write #169 completes at Frame 4 offset 0 (= 32768 from Frame 3 start) and drains at Frame 4 offset 1 simultaneously with wc_pop_fire, where evq_full rejects it (DR-0015); write #170 at offset 194 drains at 195 after the pop freed a slot and is admitted; the host retries the rejected note 100 at Frame 4 offset 1000; both frame-4 admissions are applied in Frame 5 and the retry exactly once",
     },
     {
         "id": "carry_replenish_337",
         "plusargs": ["+mode=carry_replenish"],
         "patch": "sustained_op6_l99",
-        "stimulus": "337 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32752: 168 writes fill EVQ in Frame 3; 169 writes complete in Frame 4 (offsets 1..32593, drains 2..32594) with zero rejections because wc_pop_fire at offset 1 freed space first; Frame 4 pops and completes 194 strikes (168 opening + 26 mid-pop admissions) and carries 143 into Frame 5",
+        "stimulus": "337 back-to-back raw EA_NOTEON writes starting at Frame 2 offset 32752: 168 writes fill EVQ in Frame 3; 169 writes complete in Frame 4 (offsets 1..32593, drains 2..32594); Frame 4 spends exactly its 168-entry commit set (no accepted frame-4 arrival is applied in frame 4) and, since nothing is popped before the frame ends, the 169th arrival meets the still-full queue and is rejected at evq_full (DR-0015); Frame 5 applies the 168 carried entries",
     },
     {
         "id": "carry_cc123_337",
         "plusargs": ["+mode=carry_cc123"],
         "patch": "sustained_op6_l99",
-        "stimulus": "Same 337-write carry_replenish sequence and timing, with the first raw note-on replaced by CC123 (all notes off). With slot 15 held the release scan wraps, allowing one additional admission to be popped in Frame 4.",
+        "stimulus": "Same 337-write carry_replenish sequence and timing, with the first raw note-on replaced by CC123 (all notes off). Frame 4 spends its 168-entry commit set (167 note-ons + the CC123) and rejects the 169th same-frame arrival; Frame 5 applies the 168 carried note-ons.",
+    },
+    {
+        "id": "tick_edge_before",
+        "plusargs": ["+mode=tick_edge", "+edge=before"],
+        "patch": "sustained_op6_l99",
+        "stimulus": "One CC120 (all sound off) write whose synchronized completion (skid_push) falls at Frame 3 offset 32766, one core clock before frame_tick, so it is still in the skid FIFO at the tick and drains into evq during the tick cycle; a second core receives the same stimulus without that write",
+    },
+    {
+        "id": "tick_edge_on",
+        "plusargs": ["+mode=tick_edge", "+edge=on"],
+        "patch": "sustained_op6_l99",
+        "stimulus": "One CC120 write completing on the frame_tick cycle (Frame 3 offset 32767): it sits in the skid FIFO at offset 0 of Frame 4 and drains into evq during F_COMMIT, entering that frame's commit set; control core without the write",
+    },
+    {
+        "id": "tick_edge_after",
+        "plusargs": ["+mode=tick_edge", "+edge=after"],
+        "patch": "sustained_op6_l99",
+        "stimulus": "One CC120 write completing one core clock after frame_tick (Frame 4 offset 0): it drains into evq at offset 1, after the commit set was captured, so it must wait for the next frame tick; control core without the write",
+    },
+    {
+        "id": "tick_edge_drain",
+        "plusargs": ["+mode=tick_edge", "+edge=drain"],
+        "patch": "sustained_op6_l99",
+        "stimulus": "168 note-ons fill the queue in Frame 3 (Frame 4 commit set 168) and one CC120 completes at Frame 4 offset 493 while F_EVPOP is spending that set: it is admitted at offset 494 and must not be applied until Frame 5; control core receives the 168 note-ons but not the CC120",
     },
 )
 
@@ -126,6 +166,53 @@ NOT_RUN_CASES = (
 )
 
 FRAME_RE = re.compile(r"^FRAME\s+(\d+)\s+(.*)$")
+EDGE_RE = re.compile(r"^EDGE\s+(.*)$")
+RETRY_RE = re.compile(r"^RETRY\s+(.*)$")
+
+
+def parse_kv(line: str) -> dict[str, int | str]:
+    out: dict[str, int | str] = {}
+    for tok in line.split():
+        k, _, v = tok.partition("=")
+        out[k] = int(v) if re.fullmatch(r"-?\d+", v) else v
+    return out
+
+
+def parse_edge(stdout: str) -> dict | None:
+    for line in stdout.splitlines():
+        m = EDGE_RE.match(line.strip())
+        if m:
+            return parse_kv(m.group(1))
+    return None
+
+
+def parse_retry(stdout: str) -> dict | None:
+    for line in stdout.splitlines():
+        m = RETRY_RE.match(line.strip())
+        if m:
+            return parse_kv(m.group(1))
+    return None
+
+
+def boundary_verdict(run: dict) -> str:
+    """DEC-014 commit boundary over the recorded frames: PASS only when
+    every frame with a captured commit set spent exactly that set and
+    applied nothing admitted in the same frame."""
+    for fr in run["frames"]:
+        if fr.get("budget", -1) < 0:
+            continue
+        if fr.get("pops_early", 0) != 0 or fr.get("rp_lost", 0) != 0:
+            return "FAIL"
+        if fr["pops_noteon"] + fr["pops_other"] != fr["budget"]:
+            return "FAIL"
+    edge = run.get("edge")
+    if edge is not None:
+        if not (edge["pop_frame"] == edge["push_frame"] + 1
+                and edge["pop_off"] == 1 and edge["pops"] == 1
+                and edge["diff_frame"] == edge["pop_frame"]
+                and edge["diff_sample"] == 0):
+            return "FAIL"
+    return "PASS"
 
 
 def sha256_file(path: Path) -> str:
@@ -158,16 +245,7 @@ def parse_frames(stdout: str) -> list[dict]:
     return frames
 
 
-def build_and_run(jobs: int = 2) -> dict:
-    ver_out = (
-        subprocess.run(
-            ["verilator", "--version"], capture_output=True, text=True, check=True
-        )
-        .stdout.strip()
-        .splitlines()[0]
-    )
-
-    (REPO_ROOT / BUILD_DIR).mkdir(parents=True, exist_ok=True)
+def verilator_build(mdir: Path, tb: Path, jobs: int, defines: tuple[str, ...] = ()) -> str:
     build_cmd = [
         "verilator",
         "--binary",
@@ -178,13 +256,14 @@ def build_and_run(jobs: int = 2) -> dict:
         "--timescale-override",
         "1ns/1ps",
         "--Mdir",
-        str(BUILD_DIR),
+        str(mdir),
         "--top-module",
         "tb_event_admission",
+        *defines,
         "rtl/dx7_core.v",
         "rtl/env_unit.v",
         "rtl/alg_router.v",
-        str(TB_PATH.relative_to(REPO_ROOT)),
+        str(tb.relative_to(REPO_ROOT)),
     ]
     proc = subprocess.run(
         build_cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=False
@@ -194,7 +273,33 @@ def build_and_run(jobs: int = 2) -> dict:
             f"verilator build failed (exit {proc.returncode}):\n"
             f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
         )
+    return shlex.join(build_cmd)
+
+
+def failing_assertion(stdout: str) -> str:
+    for line in stdout.splitlines():
+        if "Assertion failed" in line or "%Fatal" in line or "%Error" in line:
+            return line.strip()
+    return "no failing assertion found in the control output"
+
+
+def build_and_run(jobs: int = 2) -> dict:
+    ver_out = (
+        subprocess.run(
+            ["verilator", "--version"], capture_output=True, text=True, check=True
+        )
+        .stdout.strip()
+        .splitlines()[0]
+    )
+
+    (REPO_ROOT / BUILD_DIR).mkdir(parents=True, exist_ok=True)
+    build_cmd = verilator_build(BUILD_DIR, TB_PATH, jobs)
+    (REPO_ROOT / CONTROL_BUILD_DIR).mkdir(parents=True, exist_ok=True)
+    control_build_cmd = verilator_build(
+        CONTROL_BUILD_DIR, TB_PATH, jobs, (f"-D{CONTROL_DEFINE}",)
+    )
     binary = BUILD_DIR / "Vtb_event_admission"
+    control_binary = CONTROL_BUILD_DIR / "Vtb_event_admission"
     runs = []
     for case in CASES:
         cmd = [str(binary), *case["plusargs"]]
@@ -207,43 +312,91 @@ def build_and_run(jobs: int = 2) -> dict:
                 f"{r.stdout}\n{r.stderr}"
             )
         frames = parse_frames(r.stdout)
-        runs.append(
+        edge = parse_edge(r.stdout)
+        retry = parse_retry(r.stdout)
+        run = {
+            "id": case["id"],
+            "status": "PASS",
+            "clock_hz": 24576000,
+            "frame_clks": 32768,
+            "patch": case["patch"],
+            "plusargs": case["plusargs"],
+            "reproduce_cmd": shlex.join(cmd),
+            "stimulus": case["stimulus"],
+            "max_busy_clks": max(int(f["busy_clks"]) for f in frames),
+            "min_deadline_slack_clks": min(
+                32768 - int(f["busy_clks"]) for f in frames
+            ),
+            "final_sticky_overflow": int(frames[-1]["overflow"]),
+            "final_sticky_overrun": int(frames[-1]["overrun"]),
+            "evq_rejections_exercised": sum(int(f["evq_rej"]) for f in frames),
+            "simultaneous_pop_rejections_exercised": sum(
+                int(f["sim_pop_rej"]) for f in frames
+            ),
+            "commit_boundary": boundary_verdict({"frames": frames, "edge": edge}),
+            "edge": edge,
+            "retry": retry,
+            "frames": frames,
+        }
+        runs.append(run)
+
+    # negative control: the pre-#350 drain-until-empty schedule must fail
+    # the commit-boundary assertions; retain the failing assertion + trace
+    controls = []
+    for case in CASES:
+        if case["id"] not in CONTROL_CASES:
+            continue
+        cmd = [str(control_binary), *case["plusargs"]]
+        r = subprocess.run(
+            cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=False
+        )
+        trace = [
+            line.strip()
+            for line in r.stdout.splitlines()
+            if line.startswith(("EV ", "RETRY", "EDGE"))
+        ]
+        frames = [line.strip() for line in r.stdout.splitlines() if line.startswith("FRAME ")]
+        failed = r.returncode != 0 and "DEC-014" in r.stdout
+        controls.append(
             {
                 "id": case["id"],
-                "status": "PASS",
-                "clock_hz": 24576000,
-                "frame_clks": 32768,
-                "patch": case["patch"],
-                "plusargs": case["plusargs"],
+                "define": CONTROL_DEFINE,
                 "reproduce_cmd": shlex.join(cmd),
-                "stimulus": case["stimulus"],
-                "max_busy_clks": max(int(f["busy_clks"]) for f in frames),
-                "min_deadline_slack_clks": min(
-                    32768 - int(f["busy_clks"]) for f in frames
-                ),
-                "final_sticky_overflow": int(frames[-1]["overflow"]),
-                "final_sticky_overrun": int(frames[-1]["overrun"]),
-                "frames": frames,
+                "exit_code": r.returncode,
+                "status": "PASS" if failed else "FAIL",
+                "expected": "the drain-until-empty schedule fails the DEC-014 commit-boundary assertion",
+                "failing_assertion": failing_assertion(r.stdout),
+                "frame_lines": frames,
+                "trace": trace,
             }
         )
 
     return {
-        "schema": "gf180-dx7.h03-event-admission-probe/1",
-        "issue": 339,
-        "decision_record": "docs/decision-records/0015-h03-admission-budget-reconciliation.md",
+        "schema": "gf180-dx7.h03-event-admission-probe/2",
+        "issue": 350,
+        "supersedes_issue": 339,
+        "decision_record": "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
         "simulator": {
             "tool": "verilator",
             "version": ver_out,
-            "build_command": shlex.join(build_cmd),
+            "build_command": build_cmd,
+            "control_build_command": control_build_cmd,
         },
         "source_sha256": {rel: sha256_file(REPO_ROOT / rel) for rel in SOURCES},
         "verdicts": {
             "exercised_cases_24m576": "PASS",
+            "commit_boundary_exercised_24m576": "PASS"
+            if all(r["commit_boundary"] == "PASS" for r in runs)
+            else "FAIL",
+            "commit_boundary_negative_control_detected": "PASS"
+            if all(c["status"] == "PASS" for c in controls)
+            else "FAIL",
             "all_admissible_frames_rtl_deadline_24m576": "NO_VERDICT",
             "all_admissible_frames_rtl_deadline_12m288": "NO_VERDICT",
             "clk_12m288_rtl_execution": "NOT_RUN",
         },
         "exercised_runs": runs,
+        "negative_controls": controls,
         "not_run_cases": list(NOT_RUN_CASES),
     }
 
@@ -287,7 +440,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL: missing {RESULTS_PATH}", file=sys.stderr)
         return 1
     committed = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
-    for key in ("source_sha256", "verdicts", "exercised_runs", "not_run_cases"):
+    for key in (
+        "source_sha256",
+        "verdicts",
+        "exercised_runs",
+        "negative_controls",
+        "not_run_cases",
+    ):
         if committed.get(key) != fresh.get(key):
             print(f"FAIL: results.json mismatch in {key}", file=sys.stderr)
             return 1

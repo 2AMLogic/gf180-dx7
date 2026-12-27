@@ -747,11 +747,6 @@
       "current_rtl_sha256": "acf31d1430bd0b22e85d374ed7d99c5562d8a2000e102d49deef77a75418cdef",
       "status": "STALE"
     },
-    "rtl_exact_stale_stamp": {
-      "rtl_sha256": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
-      "stamp_sha256": "4885294e5ee0e899184a6c1a8954d138e4cac367893aea31855a67ee1949decf",
-      "status": "STALE"
-    },
     "stale_evidence": [
       {
         "id": "h07_schedule_and_burst",

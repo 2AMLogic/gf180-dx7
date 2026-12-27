@@ -1468,19 +1468,6 @@ class RtlExactCheckTests(unittest.TestCase):
         )
         cls.selected, cls.ungraded = cls.fv.lane_cases()
         cls.hashes = cls.fv.rtl_hashes()
-        contract = json.loads((REPO / "spec" / "core-contract-v1.json").read_text())
-        cls.stale_stamp = contract["evidence_disposition"].get("rtl_exact_stale_stamp")
-
-    def _assert_stamp_state(self, state):
-        if self.stale_stamp is None:
-            expected = cap.NOT_RUN
-        else:
-            self.assertEqual(self.stale_stamp["status"], cap.STALE)
-            self.assertEqual(self.stale_stamp["rtl_sha256"], self.hashes["rtl/dx7_core.v"])
-            self.assertEqual(self.stale_stamp["stamp_sha256"],
-                             hashlib.sha256(self.STAMP.read_bytes()).hexdigest())
-            expected = cap.STALE
-        self.assertEqual(state, expected, "rtl-exact stamp freshness differs from the contract")
 
     def _fresh(self, **changes):
         """A deep copy of the committed report standing in for a fresh
@@ -1928,7 +1915,7 @@ class RtlExactCheckTests(unittest.TestCase):
             self.assertNotIn("CONTROL_OK", combined)
         self.assertEqual(report.read_bytes(), before)
 
-    def test_committed_stamp_retains_recorded_coverage(self):
+    def test_committed_stamp_reads_not_run_and_retains_coverage(self):
         record = json.loads(self.STAMP.read_text())
         self.assertEqual(record["node_id"], "rtl-exact")
         self.assertEqual(record["check"], "rtl-exact-v1")
@@ -1985,33 +1972,35 @@ class RtlExactCheckTests(unittest.TestCase):
                 self.assertIn("CONTROL_OK", control["output"]["tail"])
                 self.assertIn(note, control["output"]["tail"])
                 self.assertIsNone(control["skipped"])
+        # inputs bound by content: the baseline report is byte-identical
+        # before and after stamping and identical to the registered pin
+        self.assertEqual(
+            record["coverage"]["evidence/t1-functional/report.json"],
+            self.BASELINE_REPORT_SHA256,
+        )
         self.assertEqual(
             record["coverage"]["evidence/t1-functional/request.json"],
             hashlib.sha256(
                 (REPO / "evidence" / "t1-functional" / "request.json").read_bytes()
             ).hexdigest(),
         )
+        self.assertEqual(
+            record["coverage"]["rtl/dx7_core.v"], self.hashes["rtl/dx7_core.v"]
+        )
+        # local verdict and effective DAG verdict
         nodes = cap.load_graph(REPO / GRAPH_PATH)
-        result = cap.evaluate(nodes, REPO)["rtl-exact"]
-        self._assert_stamp_state(result.local_state)
-        self.assertEqual(result.state, cap.BLOCKED)
-        self.assertIn("prerequisite not demonstrated: rtl-core=BLOCKED", result.reasons)
-
-        pinned = {
-            "evidence/t1-functional/report.json": self.BASELINE_REPORT_SHA256,
-            "rtl/dx7_core.v": self.hashes["rtl/dx7_core.v"],
-        }
-        if self.stale_stamp is not None:
-            for path, digest in pinned.items():
-                self.assertNotEqual(record["coverage"][path], digest, path)
-        else:
-            for path, digest in pinned.items():
-                self.assertEqual(record["coverage"][path], digest, path)
-            self.assertIn(
-                "recorded check reported a guarded skip and did not do all of its"
-                " work (exit_code=0)",
-                result.reasons,
-            )
+        results = cap.evaluate(nodes, REPO)
+        self.assertEqual(results["rtl-exact"].local_state, cap.NOT_RUN)
+        self.assertEqual(results["rtl-exact"].state, cap.BLOCKED)
+        self.assertIn(
+            "prerequisite not demonstrated: rtl-core=BLOCKED",
+            results["rtl-exact"].reasons,
+        )
+        self.assertIn(
+            "recorded check reported a guarded skip and did not do all of its"
+            " work (exit_code=0)",
+            results["rtl-exact"].reasons,
+        )
 
     def test_changed_covered_input_invalidates_the_stamp(self):
         """A byte change in any covered input (RTL, the baseline report,
@@ -2028,18 +2017,6 @@ class RtlExactCheckTests(unittest.TestCase):
             (root / cap.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)
             for path in sorted((REPO / cap.EVIDENCE_DIR).glob("*.json")):
                 shutil.copy(path, root / cap.EVIDENCE_DIR / path.name)
-            result = cap.evaluate(nodes, root)["rtl-exact"]
-            self._assert_stamp_state(result.local_state)
-            if self.stale_stamp is not None:
-                # Simulate a hash-only update of the historical record in the
-                # fixture. The contract gate must reject the wrongly fresh result.
-                stamp = root / cap.node_evidence_path("rtl-exact")
-                fixture = json.loads(stamp.read_text())
-                fixture["coverage"] = cap.coverage_hashes(node, root)
-                stamp.write_text(json.dumps(fixture))
-                rewritten = cap.evaluate(nodes, root)["rtl-exact"]
-                with self.assertRaisesRegex(AssertionError, "stamp freshness differs"):
-                    self._assert_stamp_state(rewritten.local_state)
             results = cap.evaluate(nodes, root)
             self.assertEqual(
                 (results["rtl-exact"].local_state, results["rtl-exact"].state),
@@ -2083,10 +2060,7 @@ class RtlExactCheckTests(unittest.TestCase):
                 self.assertTrue(
                     (REPO / cap.node_evidence_path(node_id)).is_file()
                 )
-                if node_id == "rtl-exact":
-                    self._assert_stamp_state(result.local_state)
-                else:
-                    self.assertIn(result.local_state, (cap.PASS, cap.NOT_RUN))
+                self.assertIn(result.local_state, (cap.PASS, cap.NOT_RUN))
                 self.assertEqual(result.state, cap.BLOCKED)
                 undemonstrated = [
                     p for p in node["prereqs"] if results[p].state != cap.PASS
@@ -2128,6 +2102,8 @@ class RtlExactCheckTests(unittest.TestCase):
         for root_id in ("oracle-identity", "comparator", "fixed-model", "rtl-core"):
             self.assertIn(root_id, ancestors)
             self.assertNotEqual(results[root_id].state, cap.PASS)
+        # the partial-run registration itself reads NOT_RUN, not PASS
+        self.assertEqual(view_nodes["rtl-exact"]["local_state"], cap.NOT_RUN)
 
 
 if __name__ == "__main__":

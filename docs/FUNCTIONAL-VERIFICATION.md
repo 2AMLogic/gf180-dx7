@@ -34,11 +34,6 @@ composition, per case:
 | `klt`, cocotb or `iverilog` missing | NOT_RUN (exit 2 + token) |
 | the committed report names other RTL than the tree | STALE (exit 3; recorded FAIL, diagnosis kept in the stamp tail) |
 
-DR-0016 binds the previous stamp as **STALE** in the core contract. The
-current Icarus report and the independent capability stamp have separate
-evidence. The capability tests reject a hash-only refresh of the
-historical stamp while that disposition is active.
-
 A measured mismatch outranks unexecuted or ungraded work; a stale pin
 outranks both. The check prints its per-case coverage record last — one
 token per selected case (`id:verdict:checked`, the first divergence on

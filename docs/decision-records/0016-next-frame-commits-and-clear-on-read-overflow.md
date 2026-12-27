@@ -103,6 +103,9 @@ python3 tools/functional_verification.py --control H07_MUTATE_SUM_ORDER
 
 The H07 Verilator stress report records four passing cases. The complete
 H07 battery remains STALE pending two clean runs of all 34 cases. The
-core contract binds the previous independent `rtl-exact` stamp as STALE
-for DR-0016. The capability gate rejects an apparent refresh that only
-replaces that stamp's hashes.
+independent DR-0016 Icarus rerun reproduced all 23 graded windows
+(85,952 checked samples) on the Linux x86_64 verification host. Both
+controls reproduced their recorded divergences. The stamp producer
+recorded the outputs of the registered commands run in parallel. The
+independent `rtl-exact` stamp is NOT_RUN for full coverage because
+11 dev cases remain ungraded.

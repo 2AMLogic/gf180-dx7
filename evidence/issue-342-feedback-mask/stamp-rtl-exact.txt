@@ -1,0 +1,17 @@
+[stamp] $ python3 tools/functional_verification.py --control H07_MUTATE_GLITCH
+CONTROL_OK mutant fails every selected case at the sample comparator; first divergence case_stress_sum16 index=849 golden=23300 actual=23316 block=11 sample=17
+[stamp] $ python3 tools/functional_verification.py --control H07_MUTATE_SUM_ORDER
+CONTROL_OK mutant fails every selected case at the sample comparator; first divergence case_stress_sum16 index=397 golden=2 actual=1024 block=4 sample=13
+[stamp] $ python3 tools/functional_verification.py
+rtl-exact coverage: verdict=PASS graded=23 ungraded=11 checked_samples=85952
+rtl-exact coverage graded: dir-base:PASS:3392 osc-fixed-carrier:PASS:3392 bd-coarse0:PASS:3392 bd-coarse31:PASS:3392 bd-detune0:PASS:3392 bd-detune14:PASS:3392 alg4-fb0:PASS:3392 alg4-fb3:PASS:3392 alg4-fb7:PASS:3392 alg6-fb0:PASS:3392 alg6-fb3:PASS:3392 alg6-fb7:PASS:3392 codec-name-a:PASS:3392 codec-name-b:PASS:3392 ev-pitch-bend-up:PASS:5824 ev-pitch-bend-down:PASS:5824 ev-pitch-bend-center:PASS:5824 ev-modwheel-127:PASS:5824 ev-modwheel-0:PASS:5824 stress-sum16:PASS:3584 stress-burst:PASS:1536 stress-reset:PASS:1664 stress-patchcommit:PASS:2560
+rtl-exact coverage ungraded reason: events past block 75: Icarus playback is ~2.4 s per frame, too long for this lane; see evidence/h07-core/ for the Verilator/remote runs
+rtl-exact coverage ungraded: dev32-03 dev32-06 dev32-30 ev-all-notes-off ev-all-sound-off ev-repeated-note ev-retrigger ev-steal-16 ev-sum-15 ev-sustain-no-pedal ev-sustain-pedal
+GUARDED_SKIP: 11 case(s) NOT_RUN in this lane (never passes); never graded, events past block 75: dev32-03, dev32-06, dev32-30, ev-all-notes-off, ev-all-sound-off, ev-repeated-note, ev-retrigger, ev-steal-16, ev-sum-15, ev-sustain-no-pedal, ev-sustain-pedal
+PASS
+  - recorded check reported a guarded skip and did not do all of its work (exit_code=0)
+ERROR: stamped node did not reach PASS: NOT_RUN
+[stamp] wrote evidence/capabilities/rtl-exact.json: result=NOT_RUN
+[stamp] rtl-exact evaluates: NOT_RUN
+Capability states: BLOCKED=13, PASS=1, STALE=1
+Generated capability views.

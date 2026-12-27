@@ -63,6 +63,8 @@ BANK_MSG_LEN = 4104
 _SYSEX_START = 0xF0
 _SYSEX_END = 0xF7
 
+_FEEDBACK_MASK = 0x07
+
 
 class SysexError(Exception):
     """Base class for classified SysEx codec errors."""
@@ -326,7 +328,7 @@ def _decode_packed(p: bytes, channel_byte: int,
         "pitch_eg_level_1": p[106], "pitch_eg_level_2": p[107],
         "pitch_eg_level_3": p[108], "pitch_eg_level_4": p[109],
         "algorithm": p[110],
-        "feedback": merged_fb_ks & 0x07,
+        "feedback": merged_fb_ks & _FEEDBACK_MASK,
         "osc_key_sync": merged_fb_ks >> 3,
         "lfo_speed": p[112], "lfo_delay": p[113],
         "lfo_pitch_mod_depth": p[114], "lfo_amp_mod_depth": p[115],
@@ -597,7 +599,7 @@ def _pack_operator(op: Operator, num: int) -> list[int]:
 
 def _pack_common(v: Voice) -> list[int]:
     common = _encode_common_unpacked(v)
-    if v.feedback & ~0x0F:
+    if v.feedback & ~_FEEDBACK_MASK:
         raise SysexError(
             f"common feedback={v.feedback} does not fit its packed bit field",
             context="encode_bank")

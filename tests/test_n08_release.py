@@ -24,9 +24,16 @@ Sections:
    share one result (issue #351).
 8. Challenge record: bound to the bundle, evaluated at the frozen
    thresholds (byte-identical), every preregistered challenge case present
-   with AGREE_EXACT at this freeze.
+   with AGREE_EXACT at this freeze — or, for a re-freeze whose manifest
+   declares the challenge NOT_RUN (DR-0016), every row NOT_RUN with the
+   oracle diagnostic while the retained predecessor record chains each row
+   byte-identically to its AGREE_EXACT observation. An oracle-less
+   challenge run writes nothing unless --record-not-run is given.
 9. Exclusions: the indeterminate/divergent/blocked cases are recorded with
    reasons and absent from the bundle.
+10. Retained archive-gated rows: without the pinned archive a dev32 row is
+    guarded NOT_RUN; --retain-from carries it unchanged from a predecessor
+    bundle, tagged with the bundle its vector was rendered at.
 
 No fidelity claim: software-reference agreement only (DEC-001, plan
 section 7). Stdlib-only.
@@ -34,6 +41,9 @@ section 7). Stdlib-only.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
 import shutil
 import subprocess
@@ -41,14 +51,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "tools"))
 
+import n08_build_release  # noqa: E402
+import n08_challenge  # noqa: E402
+import n08_verify_release  # noqa: E402
 from n08_build_release import (  # noqa: E402
-    DEFAULT_OUT, MODEL_MODULES, SPEC_PATH, build_bundle, bundle_hash,
-    sha256_file,
+    DEFAULT_OUT, MODEL_MODULES, SPEC_PATH, BuildFail, CaseSource,
+    build_bundle, bundle_hash, sha256_file,
 )
 from n08_mutations import MUTATIONS, run_battery  # noqa: E402
 from n08_verify_release import verify_release  # noqa: E402
@@ -57,6 +71,7 @@ RELEASE = DEFAULT_OUT
 MANIFEST = RELEASE / "manifest.json"
 CHALLENGE = RELEASE / "challenge-results.json"
 MUTATION_RESULTS = RELEASE / "mutation-results.json"
+ARCHIVE_GATED = "dev32-03"
 
 # Cheap preregistered cases for subset builds / re-renders in tests.
 FAST_CASES = ["dir-base", "ev-repeated-note", "alg4-fb3"]
@@ -126,6 +141,13 @@ class TestPreregistration(unittest.TestCase):
         self.assertEqual(covered["model_identity"]["modules"],
                          self.spec["binding"]["model_modules"])
 
+    def test_refreeze_record_copied_verbatim_into_manifest(self):
+        refreeze = self.spec.get("refreeze")
+        if refreeze is None:
+            self.assertNotIn("refreeze", self.manifest["covered"])
+        else:
+            self.assertEqual(self.manifest["covered"]["refreeze"], refreeze)
+
 
 @unittest.skipUnless(MANIFEST.is_file(),
                      "reference/release/manifest.json not committed")
@@ -180,6 +202,23 @@ class TestCommittedBundle(unittest.TestCase):
         for case in covered["cases"]:
             want = "challenge" if case["id"] in challenge_ids else "dev"
             self.assertEqual(case["set"], want, case["id"])
+
+    def test_retained_rows_name_the_declared_predecessor(self):
+        """Rows carried through a re-freeze (DR-0016) are tagged with the
+        bundle their vectors were rendered at, never silently re-owned."""
+        refreeze = _load(SPEC_PATH).get("refreeze") or {}
+        retained = [c for c in self.manifest["covered"]["cases"]
+                    if "retained_from_bundle" in c]
+        if not refreeze:
+            self.assertEqual(retained, [])
+            return
+        for case in retained:
+            self.assertIn(case["id"], ("dev32-03", "dev32-06", "dev32-30"))
+            self.assertEqual(case["retained_from_bundle"],
+                             refreeze["predecessor_bundle_sha256"], case["id"])
+            self.assertTrue(case["archive_gated"], case["id"])
+            self.assertNotEqual(case["retained_from_bundle"],
+                                self.manifest["bundle_sha256"])
 
 
 @unittest.skipUnless(MANIFEST.is_file(),
@@ -236,6 +275,181 @@ class TestVerification(unittest.TestCase):
             stale = [r for r in rows if r["status"] == "FAIL"
                      and r["check"] == "model_identity"]
             self.assertTrue(stale and "STALE" in stale[0]["detail"])
+
+
+def _write_predecessor(pred: Path, row: dict, vector: bytes) -> str:
+    """Write a self-consistent predecessor bundle holding `row` and its
+    vector; returns its bundle hash."""
+    (pred / "vectors").mkdir(parents=True)
+    (pred / "vectors" / f"{ARCHIVE_GATED}.f32").write_bytes(vector)
+    covered = {"cases": [row], "vectors": {ARCHIVE_GATED: {
+        "file": f"vectors/{ARCHIVE_GATED}.f32",
+        "sha256": hashlib.sha256(vector).hexdigest(),
+        "samples": len(vector) // 4, "bytes": len(vector)}}}
+    manifest = {"bundle_sha256": bundle_hash(covered), "covered": covered}
+    (pred / "manifest.json").write_text(json.dumps(manifest))
+    return manifest["bundle_sha256"]
+
+
+def _gated_row() -> dict:
+    """The dev32-03 case row as this tree defines its inputs."""
+    _, events, seconds, patch = CaseSource().dev32_inputs(3)
+    return {"id": ARCHIVE_GATED, "set": "dev", "origin": "dev32",
+            "dev32_index": 3, "patch": patch, "events": events,
+            "events_sha256": hashlib.sha256(
+                ("\n".join(events) + "\n").encode("utf-8")).hexdigest(),
+            "render_seconds": seconds,
+            "expected_pcm_sha256": hashlib.sha256(
+                b"predecessor-vector").hexdigest()}
+
+
+def _spec_declaring(td: Path, predecessor: str) -> Path:
+    """A copy of the preregistration whose refreeze record names
+    `predecessor`; every binding hash is the committed one."""
+    spec = _load(SPEC_PATH)
+    spec["refreeze"]["predecessor_bundle_sha256"] = predecessor
+    path = td / "release-vectors-v1.json"
+    path.write_text(json.dumps(spec))
+    return path
+
+
+class TestRetainedArchiveGatedRows(unittest.TestCase):
+    """Archive-gated rows at a re-freeze (DR-0016): guarded NOT_RUN without
+    the pinned archive, or carried unchanged from a named predecessor."""
+
+    def _build(self, td: Path, *, retain_from: Path | None = None,
+               spec_path: Path | None = None) -> dict:
+        absent = td / "absent" / "DX7_AllTheWeb.zip"
+        with mock.patch.object(n08_build_release, "DEFAULT_ARCHIVE", absent), \
+                mock.patch.object(n08_build_release, "SPEC_PATH",
+                                  spec_path or SPEC_PATH):
+            return build_bundle(td / "out", only=[ARCHIVE_GATED],
+                                retain_from=retain_from)
+
+    def _predecessor(self, td: Path, *, mutate_row=None,
+                     vector: bytes = b"predecessor-vector") -> tuple[Path, Path]:
+        """(predecessor manifest, spec copy declaring it)."""
+        row = _gated_row()
+        if mutate_row:
+            mutate_row(row)
+        pred = td / "pred"
+        bundle = _write_predecessor(pred, row, vector)
+        return pred / "manifest.json", _spec_declaring(td, bundle)
+
+    def _verify(self, out: Path, spec: Path):
+        """Integrity-only verification against the spec copy the subset
+        bundle was built from (the verifier binds the spec by path)."""
+        with mock.patch.object(n08_verify_release, "SPEC_PATH", spec):
+            return verify_release(out, rerender=False)
+
+    def test_without_a_predecessor_the_row_stays_guarded_not_run(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            summary = self._build(td)
+            covered = _load(td / "out" / "manifest.json")["covered"]
+            row = covered["cases"][0]
+            self.assertEqual((summary["n_not_run"], summary["n_retained"]),
+                             (1, 0))
+            self.assertEqual(row["status"], "NOT_RUN")
+            self.assertTrue(row["archive_gated"])
+            self.assertIn("--retain-from", row["retention_refused"])
+            self.assertNotIn("expected_pcm_sha256", row)
+            self.assertNotIn(ARCHIVE_GATED, covered["vectors"])
+
+    def test_retain_from_carries_the_row_and_vector_unchanged(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(td)
+            summary = self._build(td, retain_from=pred, spec_path=spec)
+            out = td / "out"
+            covered = _load(out / "manifest.json")["covered"]
+            row = covered["cases"][0]
+            pred_row = _load(pred)["covered"]["cases"][0]
+            self.assertEqual((summary["n_not_run"], summary["n_retained"]),
+                             (0, 1))
+            self.assertNotIn("status", row)
+            for key, value in pred_row.items():
+                self.assertEqual(row[key], value, key)
+            self.assertEqual(row["retained_from_bundle"],
+                             _load(pred)["bundle_sha256"])
+            self.assertTrue(row["archive_gated"])
+            self.assertEqual(covered["refreeze"]["predecessor_bundle_sha256"],
+                             _load(pred)["bundle_sha256"])
+            self.assertEqual(
+                (out / "vectors" / f"{ARCHIVE_GATED}.f32").read_bytes(),
+                b"predecessor-vector")
+            code, rows = self._verify(out, spec)
+            self.assertEqual(code, 0,
+                             [r for r in rows if r["status"] == "FAIL"])
+
+    def test_retained_tag_names_the_bundle_the_vector_was_rendered_at(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(
+                td, mutate_row=lambda row: row.update(
+                    retained_from_bundle="0" * 64, archive_gated=True))
+            self._build(td, retain_from=pred, spec_path=spec)
+            row = _load(td / "out" / "manifest.json")["covered"]["cases"][0]
+            self.assertEqual(row["retained_from_bundle"], "0" * 64)
+
+    def test_retention_is_refused_when_the_predecessor_inputs_differ(self):
+        def drift(row):
+            row["events_sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(td, mutate_row=drift)
+            summary = self._build(td, retain_from=pred, spec_path=spec)
+            covered = _load(td / "out" / "manifest.json")["covered"]
+            self.assertEqual(summary["n_retained"], 0)
+            self.assertEqual(covered["cases"][0]["status"], "NOT_RUN")
+            self.assertIn("different events_sha256",
+                          covered["cases"][0]["retention_refused"])
+            self.assertNotIn(ARCHIVE_GATED, covered["vectors"])
+
+    def test_retain_from_must_name_the_declared_predecessor(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, _ = self._predecessor(td)
+            spec = _spec_declaring(td, "1" * 64)
+            with self.assertRaises(BuildFail) as ctx:
+                self._build(td, retain_from=pred, spec_path=spec)
+            self.assertIn("declared by the refreeze record", str(ctx.exception))
+
+    def test_retention_requires_an_intact_predecessor_manifest(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(td)
+            manifest = _load(pred)
+            manifest["covered"]["cases"][0]["render_seconds"] = 9.0
+            pred.write_text(json.dumps(manifest))
+            with self.assertRaises(BuildFail) as ctx:
+                self._build(td, retain_from=pred, spec_path=spec)
+            self.assertIn("not intact", str(ctx.exception))
+
+    def test_retention_requires_the_predecessor_vector_bytes(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(td)
+            (td / "pred" / "vectors" / f"{ARCHIVE_GATED}.f32").write_bytes(
+                b"predecessor-vectoR")
+            with self.assertRaises(BuildFail) as ctx:
+                self._build(td, retain_from=pred, spec_path=spec)
+            self.assertIn("does not hash to the predecessor's recorded "
+                          "sha256", str(ctx.exception))
+            self.assertFalse((td / "out" / "manifest.json").exists())
+
+    def test_tampered_retained_vector_fails_verification_naming_the_case(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, spec = self._predecessor(td)
+            self._build(td, retain_from=pred, spec_path=spec)
+            vector = td / "out" / "vectors" / f"{ARCHIVE_GATED}.f32"
+            vector.write_bytes(b"X" * len(b"predecessor-vector"))
+            code, rows = self._verify(td / "out", spec)
+            self.assertEqual(code, 1)
+            self.assertTrue(any(r["check"] == "vector_file"
+                                and r.get("case") == ARCHIVE_GATED
+                                and r["status"] == "FAIL" for r in rows))
 
 
 class TestDeterminism(unittest.TestCase):
@@ -397,6 +611,9 @@ class TestChallengeRecord(unittest.TestCase):
         self.results = _load(CHALLENGE)
         self.manifest = _load(MANIFEST)
         self.spec = _load(SPEC_PATH)
+        self.refreeze = self.manifest["covered"].get("refreeze") or {}
+        self.challenge_not_run = \
+            self.refreeze.get("challenge_status") == "NOT_RUN"
 
     def test_bound_to_bundle_and_frozen_thresholds(self):
         self.assertEqual(self.results["bundle_sha256"],
@@ -416,6 +633,9 @@ class TestChallengeRecord(unittest.TestCase):
                          self.spec["challenge_set"]["registry_cases"]]
         by_id = {c["id"]: c for c in self.results["cases"]}
         self.assertEqual(sorted(by_id), sorted(challenge_ids))
+        if self.challenge_not_run:
+            self._assert_not_run_refreeze(by_id)
+            return
         for case_id in challenge_ids:
             row = by_id[case_id]
             self.assertEqual(row["verdict"], "AGREE_EXACT",
@@ -424,6 +644,35 @@ class TestChallengeRecord(unittest.TestCase):
                              row["frozen_vector_sha256"], case_id)
             self.assertTrue(row["oracle_pcm_sha256"], case_id)
 
+    def _assert_not_run_refreeze(self, by_id: dict) -> None:
+        """A re-freeze whose challenge could not run (DR-0016): no verdict
+        is claimed for this bundle. Every row is NOT_RUN with the oracle
+        diagnostic while its model render reproduces the frozen vector, and
+        the retained predecessor record chains each row byte-identically to
+        the AGREE_EXACT observation made at the predecessor bundle."""
+        retained_path = REPO / self.refreeze["retained_challenge_record"]
+        self.assertTrue(retained_path.is_file())
+        retained = _load(retained_path)
+        self.assertEqual(retained["bundle_sha256"],
+                         self.refreeze["predecessor_bundle_sha256"])
+        self.assertNotEqual(retained["bundle_sha256"],
+                            self.manifest["bundle_sha256"])
+        self.assertTrue((REPO / self.refreeze["record"]).is_file())
+        self.assertFalse(self.results["oracle"]["available"])
+        self.assertTrue(self.results["oracle"]["detail"])
+        prior = {c["id"]: c for c in retained["cases"]}
+        for case_id, row in by_id.items():
+            self.assertEqual((row["verdict"], row["status"]),
+                             ("NOT_RUN", "NOT_RUN"), case_id)
+            self.assertIn("pinned oracle binary unavailable",
+                          row.get("detail", ""), case_id)
+            self.assertEqual(row["model_pcm_sha256"],
+                             row["frozen_vector_sha256"], case_id)
+            self.assertNotIn("oracle_pcm_sha256", row, case_id)
+            self.assertEqual(prior[case_id]["verdict"], "AGREE_EXACT", case_id)
+            self.assertEqual(row["model_pcm_sha256"],
+                             prior[case_id]["oracle_pcm_sha256"], case_id)
+
     def test_summary_matches_rows(self):
         rows = self.results["cases"]
         summary = self.results["summary"]
@@ -431,7 +680,101 @@ class TestChallengeRecord(unittest.TestCase):
         self.assertEqual(
             summary["agree_exact"],
             sum(1 for r in rows if r["verdict"] == "AGREE_EXACT"))
+        self.assertEqual(
+            summary["not_run"],
+            sum(1 for r in rows if r["verdict"] == "NOT_RUN"))
         self.assertEqual(summary["model_mismatch"], 0)
+        self.assertEqual(summary["fail_bounded_findings"], 0)
+        if self.challenge_not_run:
+            self.assertEqual(summary["agree_exact"], 0)
+
+
+@unittest.skipUnless(CHALLENGE.is_file(),
+                     "challenge-results.json not committed")
+class TestChallengeWithoutOracle(unittest.TestCase):
+    """An oracle-less challenge run: nothing is written unless
+    --record-not-run is given; with it the rows are NOT_RUN with the
+    diagnostic and the model-reproduction half stays live."""
+
+    def setUp(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.root = Path(td.name)
+        self.release = self.root / "release"
+        self.release.mkdir()
+        shutil.copy(MANIFEST, self.release / "manifest.json")
+        shutil.copy(CHALLENGE, self.release / CHALLENGE.name)
+        self.committed = (self.release / CHALLENGE.name).read_bytes()
+        self.manifest = _load(MANIFEST)
+
+    def _frozen_render(self, source, case_id, origin, dev32_index):
+        """The frozen vector in place of a model render: this suite tests
+        the oracle-less branch, not the model (that is TestVerification)."""
+        case = next(c for c in self.manifest["covered"]["cases"]
+                    if c["id"] == case_id)
+        return {"pcm": (RELEASE / "vectors" / f"{case_id}.f32").read_bytes(),
+                "trace": case["event_trace"]}
+
+    def _main(self, *argv, render=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(n08_challenge, "render_case",
+                               render or self._frozen_render), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = n08_challenge.main([
+                "--release-dir", str(self.release),
+                "--oracle", str(self.root / "no-such-oracle"), *argv])
+        return code, out.getvalue() + err.getvalue()
+
+    def test_record_not_run_writes_a_bound_not_run_record(self):
+        results = self.root / "not-run.json"
+        code, console = self._main("--record-not-run", "--results",
+                                   str(results))
+        self.assertEqual(code, 2, console)
+        self.assertIn("GUARDED_SKIP: 21 challenge row(s)", console)
+        record = _load(results)
+        self.assertEqual(record["bundle_sha256"],
+                         self.manifest["bundle_sha256"])
+        self.assertFalse(record["oracle"]["available"])
+        self.assertIn("oracle binary not found", record["oracle"]["detail"])
+        self.assertEqual(len(record["cases"]), 21)
+        for row in record["cases"]:
+            self.assertEqual(row["verdict"], "NOT_RUN", row["id"])
+            self.assertIn("pinned oracle binary unavailable",
+                          row["detail"])
+            self.assertEqual(row["model_pcm_sha256"],
+                             row["frozen_vector_sha256"], row["id"])
+            self.assertNotIn("oracle_pcm_sha256", row)
+        self.assertEqual(record["summary"]["not_run"], 21)
+        self.assertEqual(record["summary"]["agree_exact"], 0)
+        self.assertEqual((self.release / CHALLENGE.name).read_bytes(),
+                         self.committed)
+
+    def test_absent_oracle_writes_nothing_without_the_flag(self):
+        results = self.root / "not-run.json"
+        code, console = self._main("--results", str(results))
+        self.assertEqual(code, 2, console)
+        self.assertIn("oracle binary not found", console)
+        self.assertNotIn("GUARDED_SKIP", console)
+        self.assertFalse(results.exists())
+        self.assertEqual((self.release / CHALLENGE.name).read_bytes(),
+                         self.committed)
+
+    def test_model_mismatch_fails_even_without_the_oracle(self):
+        def drifting(source, case_id, origin, dev32_index):
+            rendered = self._frozen_render(source, case_id, origin,
+                                           dev32_index)
+            if case_id == "alg-05":
+                rendered["pcm"] = b"\x00" * len(rendered["pcm"])
+            return rendered
+        results = self.root / "not-run.json"
+        code, console = self._main("--record-not-run", "--results",
+                                   str(results), render=drifting)
+        self.assertEqual(code, 1, console)
+        rows = {r["id"]: r for r in _load(results)["cases"]}
+        self.assertEqual(rows["alg-05"]["verdict"], "MODEL_MISMATCH")
+        self.assertEqual(sum(r["verdict"] == "NOT_RUN"
+                             for r in rows.values()), 20)
 
 
 @unittest.skipUnless(MANIFEST.is_file(),

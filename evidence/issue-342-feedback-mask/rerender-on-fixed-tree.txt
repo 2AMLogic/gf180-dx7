@@ -1,0 +1,6 @@
+FAIL: model_identity — model module src/gf180_dx7/sysex.py drifted (55907a02d787 != 4c373c7fb9ef); the bundle is invalid for this tree — every H-series conformance status is STALE until a full re-freeze (decision record required)
+NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+n08_verify_release: FAIL — bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/reference/release: 99 check(s) passed, 3 NOT_RUN, 1 FAILED
+GUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)

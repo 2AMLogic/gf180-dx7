@@ -17,7 +17,9 @@ E3 (#3). Done and evidenced in the tree:
 - Reference stack, codec, catalog, comparator, traces, registry (E1;
   `reference/`, `corpus/`, `docs/COMPARE-CONTRACT.md`).
 - Integer models N01 to N08 and the frozen release (`docs/N08-RELEASE.md`,
-  `spec/release-vectors-v1.json`, DR-0007).
+  `spec/release-vectors-v1.json`, DR-0007; re-frozen by DR-0016 for the
+  #342 codec fix with byte-identical vectors — its oracle challenge is
+  NOT_RUN until #279 runs on an oracle-equipped host).
 - RTL H01 to H08: module benches, the integrated core and the pin-level
   chassis (`rtl/`, `docs/H07-CORE.md`, `docs/H08-PIN.md`). The core was
   refrozen twice (DR-0011, DR-0012); DR-0012 is the current pin.

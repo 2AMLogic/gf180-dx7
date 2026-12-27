@@ -30,7 +30,11 @@ challenge and ends the run with that verification's exit code when it
 does not pass, so a composed check never blesses a challenge run over a
 broken bundle. Fresh results go to --results (a scratch path); the
 committed record at <release-dir>/challenge-results.json stays the
-frozen one unless that default is named explicitly.
+frozen one unless that default is named explicitly. When the pinned
+oracle binary is absent the run exits 2 and writes nothing; with
+--record-not-run every challenge row is still rendered through the model
+(MODEL_MISMATCH stays live) and the per-case NOT_RUN record, with the
+diagnostic under `oracle`, is written and the run still exits 2.
 
 The combined output carries the token GUARDED_SKIP exactly when at least
 one challenge row (or, under --verify-release, verification row) reported
@@ -78,8 +82,8 @@ PROTOCOL_NOTE = (
     "happened at the frozen thresholds recorded in this bundle.")
 
 
-def run_challenge(release_dir: Path, oracle_path: Path | None) -> tuple[
-        int, dict]:
+def run_challenge(release_dir: Path, oracle_path: Path | None,
+                  record_not_run: bool = False) -> tuple[int, dict]:
     manifest = json.loads((release_dir / "manifest.json").read_text(
         encoding="utf-8"))
     covered = manifest["covered"]
@@ -109,11 +113,18 @@ def run_challenge(release_dir: Path, oracle_path: Path | None) -> tuple[
     n_agree = n_fail = n_model_mismatch = n_notrun = 0
     with tempfile.TemporaryDirectory(prefix="n08-challenge-") as td:
         oracle = None
+        oracle_state = {"available": True, "detail": None}
         if oracle_path is not None:
             identity = load_identity(REPO / "reference" /
                                      "oracle-identity.json")
-            check_oracle_binary(identity, oracle_path)
-            oracle = _Oracle(oracle_path, Path(td))
+            try:
+                check_oracle_binary(identity, oracle_path)
+            except HarnessNotRun as exc:
+                if not record_not_run:
+                    raise
+                oracle_state = {"available": False, "detail": str(exc)}
+            else:
+                oracle = _Oracle(oracle_path, Path(td))
         for case_id in challenge_ids:
             case = by_id.get(case_id)
             if case is None:
@@ -163,7 +174,8 @@ def run_challenge(release_dir: Path, oracle_path: Path | None) -> tuple[
             if oracle is None:
                 row["verdict"] = "NOT_RUN"
                 row["status"] = "NOT_RUN"
-                row["detail"] = "pinned oracle binary unavailable"
+                row["detail"] = ("pinned oracle binary unavailable: "
+                                 + oracle_state["detail"])
                 n_notrun += 1
                 rows.append(row)
                 continue
@@ -206,6 +218,7 @@ def run_challenge(release_dir: Path, oracle_path: Path | None) -> tuple[
         "thresholds_frozen_before_challenge": True,
         "thresholds_source": covered["spec"],
         "protocol_note": PROTOCOL_NOTE,
+        "oracle": oracle_state,
         "summary": {
             "challenge_cases": len(challenge_ids),
             "agree_exact": n_agree,
@@ -218,7 +231,12 @@ def run_challenge(release_dir: Path, oracle_path: Path | None) -> tuple[
                         "original-DX7 fidelity, not RTL agreement, not a "
                         "musical claim (DEC-001, plan section 7)."),
     }
-    code = 1 if (n_fail or n_model_mismatch) else 0
+    if n_fail or n_model_mismatch:
+        code = 1
+    elif not oracle_state["available"]:
+        code = 2
+    else:
+        code = 0
     return code, results
 
 
@@ -276,6 +294,11 @@ def main(argv=None) -> int:
                              "(re-render pass included) before the "
                              "challenge; a failing verification ends the "
                              "run with its exit code")
+    parser.add_argument("--record-not-run", action="store_true",
+                        help="with the oracle absent, still render every "
+                             "challenge case and write the per-case NOT_RUN "
+                             "record (exit 2); without it an absent oracle "
+                             "writes nothing")
     args = parser.parse_args(argv)
     release_dir = Path(args.release_dir)
     if not (release_dir / "manifest.json").is_file():
@@ -293,7 +316,8 @@ def main(argv=None) -> int:
             oracle_path = Path(load_identity(REPO / "reference" /
                                              "oracle-identity.json")
                               ["binary"]["path"])
-        code, results = run_challenge(release_dir, oracle_path)
+        code, results = run_challenge(release_dir, oracle_path,
+                                      record_not_run=args.record_not_run)
     except HarnessNotRun as exc:
         print(f"n08_challenge: NOT_RUN — {exc}", file=sys.stderr)
         return 2

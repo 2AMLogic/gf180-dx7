@@ -27,7 +27,11 @@ Freeze discipline: the builder validates the spec's binding hashes
 (registry, numeric profile, dev32, model modules) against the current tree
 and refuses to build on any drift (STALE -> re-freeze with a decision
 record). --only builds a subset bundle (determinism testing); it must be a
-subset of the preregistration.
+subset of the preregistration. Archive-gated dev32 rows the pinned archive
+cannot re-render are guarded NOT_RUN, or --retain-from <predecessor
+manifest.json> carries them unchanged (tagged retained_from_bundle) when
+their inputs are the frozen ones; a `refreeze` record in the
+preregistration is copied verbatim into the manifest's covered content.
 
 Exit codes: 0 built; 1 failure; 2 environment (missing archive for
 archive-gated rows is NOT fatal — those rows are recorded archive_gated).
@@ -45,6 +49,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -143,9 +148,7 @@ class CaseSource:
             if case["patch"].get("name") is not None:
                 patch["name"] = case["patch"]["name"]
         elif origin == "dev32":
-            entry = self.dev32_by_index.get(dev32_index)
-            if entry is None:
-                raise BuildFail(f"dev32 index {dev32_index} not found")
+            entry, events, seconds, patch = self.dev32_inputs(dev32_index)
             archive = Path(DEFAULT_ARCHIVE)
             try:
                 zf = zipfile.ZipFile(archive)
@@ -155,17 +158,25 @@ class CaseSource:
                     f"({exc}); voice bytes resolve only from the archive")
             with zf:
                 voice_bytes = dev32_voice_bytes(zf, entry)
-            events = events_text(entry["events"]).splitlines()
-            seconds = float(entry["render"]["seconds"])
-            patch = {"selector": "corpus",
-                     "canonical_hash": entry["canonical_hash"],
-                     "dev32_index": dev32_index,
-                     "dev32_name": entry["name"]}
         else:
             raise BuildFail(f"unknown case origin {origin!r}")
         events = sorted(events, key=lambda ln: int(ln.split()[0]))
         return {"voice_bytes": voice_bytes, "events": events,
                 "seconds": seconds, "patch": patch}
+
+    def dev32_inputs(self, dev32_index: int) -> tuple:
+        """(entry, events, seconds, patch) for a dev32 row: the case inputs
+        that do not need the archive."""
+        entry = self.dev32_by_index.get(dev32_index)
+        if entry is None:
+            raise BuildFail(f"dev32 index {dev32_index} not found")
+        events = sorted(events_text(entry["events"]).splitlines(),
+                        key=lambda ln: int(ln.split()[0]))
+        patch = {"selector": "corpus",
+                 "canonical_hash": entry["canonical_hash"],
+                 "dev32_index": dev32_index,
+                 "dev32_name": entry["name"]}
+        return entry, events, float(entry["render"]["seconds"]), patch
 
 
 class TracedPolyManager(PolyManager):
@@ -326,10 +337,86 @@ def load_spec() -> dict:
     return spec
 
 
+def _retain_row(row: dict, source: CaseSource,
+                retain: tuple[dict, Path] | None, out_dir: Path,
+                spec: dict) -> tuple[dict | None, str | None]:
+    """Carry an archive-gated case forward from a predecessor bundle.
+
+    Returns ({record, vector}, None) when the case is carried, or
+    (None, reason) when retention is refused and the row must stay guarded
+    NOT_RUN. Retention needs a complete predecessor row whose inputs
+    (events, render seconds, patch identity) equal this tree's, and whose
+    vector bytes are present with the recorded sha256; a retained row keeps
+    its frozen record verbatim, tagged retained_from_bundle with the bundle
+    its vector was rendered at (an already-retained row keeps that tag).
+    When the preregistration's refreeze record declares a predecessor, the
+    manifest named by --retain-from must be that bundle or carry rows
+    already tagged with it.
+    """
+    if retain is None:
+        return None, "no predecessor bundle named (--retain-from)"
+    pred_manifest, pred_dir = retain
+    if bundle_hash(pred_manifest["covered"]) != pred_manifest["bundle_sha256"]:
+        raise BuildFail(
+            "--retain-from manifest is not intact: its bundle hash does not "
+            "cover its content")
+    case_id = row["id"]
+    pred_row = next((c for c in pred_manifest["covered"]["cases"]
+                     if c["id"] == case_id), None)
+    if pred_row is None or pred_row.get("status") == "NOT_RUN" \
+            or "expected_pcm_sha256" not in pred_row:
+        return None, f"bundle {pred_manifest.get('bundle_sha256')} has no " \
+                     f"complete row for {case_id}"
+    _, events, seconds, patch = source.dev32_inputs(row["dev32_index"])
+    inputs = {
+        "events": events,
+        "events_sha256": sha256_bytes(
+            ("\n".join(events) + "\n").encode("utf-8")),
+        "render_seconds": seconds,
+        "patch": patch,
+    }
+    for key, want in inputs.items():
+        if pred_row.get(key) != want:
+            return None, (f"predecessor row for {case_id} has a different "
+                          f"{key}: inputs are not the frozen ones")
+    origin_bundle = pred_row.get("retained_from_bundle",
+                                 pred_manifest["bundle_sha256"])
+    declared = (spec.get("refreeze") or {}).get("predecessor_bundle_sha256")
+    if declared and declared not in (pred_manifest["bundle_sha256"],
+                                     origin_bundle):
+        raise BuildFail(
+            f"--retain-from names bundle "
+            f"{str(pred_manifest['bundle_sha256'])[:12]}, not the "
+            f"predecessor {declared[:12]} declared by the refreeze record")
+    vector = pred_manifest["covered"]["vectors"].get(case_id)
+    if vector is None or vector["sha256"] != pred_row["expected_pcm_sha256"]:
+        raise BuildFail(
+            f"predecessor vector record for {case_id} disagrees with its "
+            "case row")
+    dest = out_dir / vector["file"]
+    if not (dest.is_file() and sha256_file(dest) == vector["sha256"]):
+        origin = pred_dir / vector["file"]
+        if not (origin.is_file() and sha256_file(origin) == vector["sha256"]):
+            raise BuildFail(
+                f"retained vector {vector['file']} for {case_id} is missing "
+                "or does not hash to the predecessor's recorded sha256")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(origin, dest)
+    record = dict(pred_row)
+    record["retained_from_bundle"] = origin_bundle
+    record["archive_gated"] = True
+    return {"record": record, "vector": vector}, None
+
+
 def build_bundle(out_dir: Path, *, only: list[str] | None = None,
-                 archive_for_dev32: bool = True) -> dict:
+                 archive_for_dev32: bool = True,
+                 retain_from: Path | None = None) -> dict:
     """Build the release bundle; returns the summary. Writes vectors/<id>.f32
-    and manifest.json under out_dir."""
+    and manifest.json under out_dir.
+
+    Archive-gated rows the pinned archive cannot re-render are guarded
+    NOT_RUN unless a predecessor manifest is named (retain_from), in which
+    case they are carried unchanged and tagged (see _retain_row)."""
     spec = load_spec()
     source = CaseSource()
     selection = spec_selection(spec)
@@ -344,6 +431,17 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
 
     out_dir = Path(out_dir)
     (out_dir / "vectors").mkdir(parents=True, exist_ok=True)
+    retain = None
+    if retain_from is not None:
+        try:
+            pred_manifest = json.loads(
+                Path(retain_from).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BuildFail(f"--retain-from manifest unreadable: {exc}")
+        if not isinstance(pred_manifest.get("covered"), dict) or \
+                not pred_manifest.get("bundle_sha256"):
+            raise BuildFail("--retain-from is not a release manifest")
+        retain = (pred_manifest, Path(retain_from).parent)
 
     profile_sha = sha256_file(PROFILE_PATH)
     modules = {m: sha256_file(REPO / m) for m in MODEL_MODULES}
@@ -353,6 +451,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
 
     cases: list[dict] = []
     vectors: dict[str, dict] = {}
+    n_retained = 0
     for case_id, origin, dev32_index in selection:
         row: dict = {
             "id": case_id,
@@ -365,12 +464,23 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
         try:
             rendered = render_case(source, case_id, origin, dev32_index)
         except BuildFail as exc:
-            if "archive unavailable" in str(exc):
+            if "archive unavailable" not in str(exc):
+                raise
+            carried, refusal = _retain_row(
+                row, source, retain, out_dir, spec)
+            if carried is None:
                 row.update(status="NOT_RUN", reason=str(exc),
-                           archive_gated=True)
+                           archive_gated=True, retention_refused=refusal)
                 cases.append(row)
                 continue
-            raise
+            vector = carried["vector"]
+            cases.append(carried["record"])
+            vectors[case_id] = {"file": vector["file"],
+                                "sha256": vector["sha256"],
+                                "samples": vector["samples"],
+                                "bytes": vector["bytes"]}
+            n_retained += 1
+            continue
         comparable, why = oracle_comparability(case_id, origin, rendered)
         pcm = rendered["pcm"]
         vec_rel = f"vectors/{case_id}.f32"
@@ -444,6 +554,8 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
         "cases": cases,
         "vectors": vectors,
     }
+    if spec.get("refreeze"):
+        covered["refreeze"] = spec["refreeze"]
     manifest = {
         "schema": SCHEMA,
         "release_id": RELEASE_ID,
@@ -464,6 +576,7 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
         "out_dir": out_dir,
         "n_cases": sum(1 for c in cases if c.get("status") != "NOT_RUN"),
         "n_not_run": sum(1 for c in cases if c.get("status") == "NOT_RUN"),
+        "n_retained": sum(1 for c in cases if "retained_from_bundle" in c),
         "n_dev": sum(1 for c in cases if c.get("set") == "dev"),
         "n_challenge": sum(1 for c in cases if c.get("set") == "challenge"),
         "bundle_sha256": manifest["bundle_sha256"],
@@ -508,17 +621,23 @@ def main(argv=None) -> int:
     parser.add_argument("--only", default=None,
                         help="comma-separated case ids; must be a subset of "
                              "the preregistration (determinism testing)")
+    parser.add_argument("--retain-from", type=Path, default=None,
+                        help="predecessor manifest.json: carry the "
+                             "archive-gated rows the pinned archive cannot "
+                             "re-render, tagged retained_from_bundle")
     args = parser.parse_args(argv)
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     try:
-        summary = build_bundle(args.out, only=only)
+        summary = build_bundle(args.out, only=only,
+                               retain_from=args.retain_from)
     except BuildFail as exc:
         print(f"n08_build_release: FAIL — {exc}", file=sys.stderr)
         return 1
     print(
         f"n08_build_release: PASS — {summary['n_cases']} case vector(s) "
         f"({summary['n_dev']} dev / {summary['n_challenge']} challenge, "
-        f"{summary['n_not_run']} NOT_RUN), {summary['total_vector_bytes']} "
+        f"{summary['n_not_run']} NOT_RUN, {summary['n_retained']} retained "
+        f"from a predecessor bundle), {summary['total_vector_bytes']} "
         f"vector bytes, bundle_sha256 {summary['bundle_sha256'][:16]}…, "
         f"manifest: {summary['out_dir'] / 'manifest.json'}")
     return 0

@@ -1,0 +1,45 @@
+# AFTER: base revision 54f4161a (origin/main) + the issue #342 fix (src/gf180_dx7/sysex.py: _FEEDBACK_MASK = 0x07 read and validated by the packed codec)
+# command: python3 -m unittest discover -s tests -p test_sysex.py -v
+test_bad_checksum (test_sysex.ClassifiedErrorTests.test_bad_checksum) ... ok
+test_bank_truncated_to_31_voices_is_bad_length (test_sysex.ClassifiedErrorTests.test_bank_truncated_to_31_voices_is_bad_length) ... ok
+test_decoders_reject_each_others_format (test_sysex.ClassifiedErrorTests.test_decoders_reject_each_others_format) ... ok
+test_dx7ii_performance_is_unsupported (test_sysex.ClassifiedErrorTests.test_dx7ii_performance_is_unsupported) ... ok
+test_high_bit_data_byte_is_bad_framing (test_sysex.ClassifiedErrorTests.test_high_bit_data_byte_is_bad_framing) ... ok
+test_missing_f0_is_bad_framing (test_sysex.ClassifiedErrorTests.test_missing_f0_is_bad_framing) ... ok
+test_missing_f7_is_bad_framing (test_sysex.ClassifiedErrorTests.test_missing_f7_is_bad_framing) ... ok
+test_non_yamaha_manufacturer_is_unsupported (test_sysex.ClassifiedErrorTests.test_non_yamaha_manufacturer_is_unsupported) ... ok
+test_nonzero_substatus_is_unsupported (test_sysex.ClassifiedErrorTests.test_nonzero_substatus_is_unsupported) ... ok
+test_replaced_f0_is_bad_framing (test_sysex.ClassifiedErrorTests.test_replaced_f0_is_bad_framing) ... ok
+test_truncated_voice_is_bad_length (test_sysex.ClassifiedErrorTests.test_truncated_voice_is_bad_length) ... ok
+test_wrong_declared_count_is_bad_length (test_sysex.ClassifiedErrorTests.test_wrong_declared_count_is_bad_length) ... ok
+test_checksum_only_assertion_is_insufficient (test_sysex.NegativeControlTests.test_checksum_only_assertion_is_insufficient) ... ok
+test_every_single_bit_flip_is_caught_or_changes_decode (test_sysex.NegativeControlTests.test_every_single_bit_flip_is_caught_or_changes_decode) ... ok
+test_operator_order_swap_changes_decode (test_sysex.NegativeControlTests.test_operator_order_swap_changes_decode) ... ok
+test_anomalous_single_voice_reexports_byte_identically (test_sysex.PackedFeedbackBoundaryTests.test_anomalous_single_voice_reexports_byte_identically) ... ok
+test_bank_export_rejects_feedback_eight_through_fifteen (test_sysex.PackedFeedbackBoundaryTests.test_bank_export_rejects_feedback_eight_through_fifteen) ... ok
+test_feedback_eight_no_longer_silently_sets_key_sync (test_sysex.PackedFeedbackBoundaryTests.test_feedback_eight_no_longer_silently_sets_key_sync) ... ok
+test_packed_byte_splits_feedback_and_key_sync (test_sysex.PackedFeedbackBoundaryTests.test_packed_byte_splits_feedback_and_key_sync) ... ok
+test_valid_feedback_key_sync_pairs_survive_bank_round_trip (test_sysex.PackedFeedbackBoundaryTests.test_valid_feedback_key_sync_pairs_survive_bank_round_trip) ... ok
+test_channel_byte_preserved (test_sysex.PolicyTests.test_channel_byte_preserved) ... ok
+test_checksum_function (test_sysex.PolicyTests.test_checksum_function) ... ok
+test_encode_rejects_unrepresentable_values (test_sysex.PolicyTests.test_encode_rejects_unrepresentable_values) ... ok
+test_encode_rejects_wrong_voice_count (test_sysex.PolicyTests.test_encode_rejects_wrong_voice_count) ... ok
+test_name_policy_nonprintable_becomes_space (test_sysex.PolicyTests.test_name_policy_nonprintable_becomes_space) ... ok
+test_out_of_range_values_flagged_not_clamped (test_sysex.PolicyTests.test_out_of_range_values_flagged_not_clamped) ... ok
+test_packed_reserved_bits_flagged_and_lossless (test_sysex.PolicyTests.test_packed_reserved_bits_flagged_and_lossless) ... ok
+test_adjacent_voice_messages_do_not_merge (test_sysex.StreamTests.test_adjacent_voice_messages_do_not_merge) ... ok
+test_empty_stream_yields_no_objects (test_sysex.StreamTests.test_empty_stream_yields_no_objects) ... ok
+test_stray_bytes_between_messages_raise (test_sysex.StreamTests.test_stray_bytes_between_messages_raise) ... ok
+test_voice_bank_voice_yields_three_objects (test_sysex.StreamTests.test_voice_bank_voice_yields_three_objects) ... ok
+test_bank_voice_exports_as_single_voice (test_sysex.ValidBankTests.test_bank_voice_exports_as_single_voice) ... ok
+test_decodes_32_voices (test_sysex.ValidBankTests.test_decodes_32_voices) ... ok
+test_round_trip_is_byte_identical (test_sysex.ValidBankTests.test_round_trip_is_byte_identical) ... ok
+test_decodes_expected_fields (test_sysex.ValidVoiceTests.test_decodes_expected_fields) ... ok
+test_operator_order_is_six_first_in_storage (test_sysex.ValidVoiceTests.test_operator_order_is_six_first_in_storage) ... ok
+test_round_trip_is_byte_identical (test_sysex.ValidVoiceTests.test_round_trip_is_byte_identical) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 0.149s
+
+OK
+exit=0

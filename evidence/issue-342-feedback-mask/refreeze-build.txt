@@ -1,0 +1,4 @@
+# DR-0016 re-freeze build on the issue #342 fix (sysex.py 55907a02d7874e1591092ed7e156ba2adf8d5d1f4108b6be57f7f4f3337678e2); pinned archive absent on this host; predecessor = DR-0007 bundle 81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c (verbatim copy at 54f4161a)
+# command: python3 tools/n08_build_release.py --retain-from build/issue-342/dr0007-release/manifest.json
+n08_build_release: PASS — 51 case vector(s) (30 dev / 21 challenge, 0 NOT_RUN, 3 retained from a predecessor bundle), 15456000 vector bytes, bundle_sha256 14b2ab797bc04506…, manifest: /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/reference/release/manifest.json
+exit=0

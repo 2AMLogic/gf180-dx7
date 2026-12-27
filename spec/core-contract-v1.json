@@ -17,7 +17,7 @@
   "depends_on": {
     "n08_release": {
       "path": "reference/release/manifest.json",
-      "bundle_sha256": "81bcc43cd49a29f35b21370733bb9888dd5641862501b441136e122485f54f8c",
+      "bundle_sha256": "14b2ab797bc045061da03ad51ef97019340b256dd14a077cc3a46de606104c71",
       "role": "frozen conformance oracle for every module (DR-0007)"
     },
     "numeric_profile_sha256": "020b12e5ab484ee55835994443b1c10183d1a7525b4f80f5881b2ee50b1f2370",

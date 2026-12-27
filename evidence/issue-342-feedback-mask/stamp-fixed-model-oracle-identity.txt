@@ -1,0 +1,21 @@
+# Capability re-stamps on the DR-0016 tree (cheap nodes); the rtl-exact stamp runs separately (stamp-rtl-exact.txt)
+# command: python3 tools/compile_capabilities.py --stamp oracle-identity
+render_selfcheck: PASS — fixture decodes, identity schema OK (binary hash check NOT_RUN: oracle absent)
+ERROR: stamped node did not reach PASS: NOT_RUN
+[stamp] wrote evidence/capabilities/oracle-identity.json: result=NOT_RUN
+[stamp] oracle-identity evaluates: NOT_RUN
+Capability states: BLOCKED=13, PASS=1, STALE=1
+Generated capability views.
+# command: python3 tools/compile_capabilities.py --stamp fixed-model
+NOT_RUN [dev32-03]: dev32-03: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-06]: dev32-06: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+NOT_RUN [dev32-30]: dev32-30: pinned archive unavailable ([Errno 2] No such file or directory: '/home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/.cache/DX7_AllTheWeb.zip'); voice bytes resolve only from the archive
+n08_verify_release: PASS — bundle /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-342/reference/release: 99 check(s) passed, 3 NOT_RUN, 0 FAILED
+GUARDED_SKIP: 3 verification check(s) did not run (NOT_RUN rows are never passes)
+n08_challenge: NOT_RUN — oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first
+  - recorded check did not run (exit_code=2)
+ERROR: stamped node did not reach PASS: NOT_RUN
+[stamp] wrote evidence/capabilities/fixed-model.json: result=NOT_RUN
+[stamp] fixed-model evaluates: NOT_RUN
+Capability states: BLOCKED=13, PASS=1, STALE=1
+Generated capability views.

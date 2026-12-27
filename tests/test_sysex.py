@@ -363,5 +363,99 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(sysex.checksum(b""), 0)
 
 
+class PackedFeedbackBoundaryTests(unittest.TestCase):
+    """Packed byte 111 holds feedback in bits 0-2 and oscillator key sync in
+    bit 3. Bank export must validate feedback with the same three-bit mask
+    the decoder reads with, or bit 3 overwrites the adjacent field
+    (issue #342)."""
+
+    @staticmethod
+    def anomalous_voice_bytes(feedback: int, key_sync: int = 0) -> bytes:
+        raw = bytearray(load("valid_voice.syx"))
+        raw[6 + 135] = feedback
+        raw[6 + 136] = key_sync
+        raw[-2] = sysex.checksum(bytes(raw[6:-2]))
+        return bytes(raw)
+
+    @staticmethod
+    def bank_with_slot0(voice: Voice) -> Bank:
+        bank = sysex.decode_bank(load("valid_bank.syx"))
+        bank.voices[0] = voice
+        return bank
+
+    def test_feedback_eight_no_longer_silently_sets_key_sync(self) -> None:
+        raw = self.anomalous_voice_bytes(8, 0)
+        voice = sysex.decode_voice(raw)
+        self.assertEqual((voice.feedback, voice.osc_key_sync), (8, 0))
+        with self.assertRaises(SysexError) as ctx:
+            sysex.encode_bank(self.bank_with_slot0(voice))
+        self.assertIn("feedback=8", str(ctx.exception))
+        self.assertEqual((voice.feedback, voice.osc_key_sync), (8, 0))
+        self.assertEqual(sysex.encode_voice(voice), raw)
+
+    def test_bank_export_rejects_feedback_eight_through_fifteen(self) -> None:
+        bank = sysex.decode_bank(load("valid_bank.syx"))
+        for feedback in range(8, 16):
+            for key_sync in (0, 1):
+                with self.subTest(feedback=feedback, key_sync=key_sync):
+                    voice = sysex.decode_voice(
+                        self.anomalous_voice_bytes(feedback, key_sync))
+                    self.assertTrue(any(
+                        f"common feedback={feedback} outside 0-7" in a
+                        for a in voice.anomalies))
+                    bank.voices[0] = voice
+                    with self.assertRaises(SysexError) as ctx:
+                        sysex.encode_bank(bank)
+                    self.assertIn(f"feedback={feedback}", str(ctx.exception))
+                    self.assertEqual(ctx.exception.context, "encode_bank")
+
+    def test_anomalous_single_voice_reexports_byte_identically(self) -> None:
+        for feedback in range(8, 16):
+            for key_sync in (0, 1):
+                with self.subTest(feedback=feedback, key_sync=key_sync):
+                    raw = self.anomalous_voice_bytes(feedback, key_sync)
+                    voice = sysex.decode_voice(raw)
+                    self.assertEqual(sysex.encode_voice(voice), raw)
+                    again = sysex.decode_voice(sysex.encode_voice(voice))
+                    self.assertEqual(semantic(again), semantic(voice))
+
+    def test_valid_feedback_key_sync_pairs_survive_bank_round_trip(self) -> None:
+        raw_bank = load("valid_bank.syx")
+        bank = sysex.decode_bank(raw_bank)
+        for feedback in range(8):
+            for key_sync in (0, 1):
+                with self.subTest(feedback=feedback, key_sync=key_sync):
+                    voice = sysex.decode_voice(load("valid_voice.syx"))
+                    voice.feedback = feedback
+                    voice.osc_key_sync = key_sync
+                    bank.voices[0] = voice
+                    out = sysex.encode_bank(bank)
+                    self.assertEqual(len(out), sysex.BANK_MSG_LEN)
+                    slot0 = sysex.decode_bank(out).voices[0]
+                    self.assertEqual(
+                        (slot0.feedback, slot0.osc_key_sync),
+                        (feedback, key_sync))
+                    self.assertEqual(slot0.raw_bytes[111],
+                                     (key_sync << 3) | feedback)
+                    self.assertEqual(semantic(slot0), semantic(voice))
+                    self.assertEqual(slot0.anomalies, [])
+                    self.assertEqual(out[6 + 128:-2], raw_bank[6 + 128:-2])
+
+    def test_packed_byte_splits_feedback_and_key_sync(self) -> None:
+        raw_bank = load("valid_bank.syx")
+        for packed, want in ((0x00, (0, 0)), (0x07, (7, 0)),
+                             (0x08, (0, 1)), (0x0F, (7, 1))):
+            with self.subTest(packed=packed):
+                bank_raw = bytearray(raw_bank)
+                bank_raw[6 + 111] = packed
+                bank_raw[-2] = sysex.checksum(bytes(bank_raw[6:-2]))
+                bank = sysex.decode_bank(bytes(bank_raw))
+                voice = bank.voices[0]
+                self.assertEqual(
+                    (voice.feedback, voice.osc_key_sync), want)
+                self.assertEqual(voice.anomalies, [])
+                self.assertEqual(sysex.encode_bank(bank), bytes(bank_raw))
+
+
 if __name__ == "__main__":
     unittest.main()

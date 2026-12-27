@@ -16,17 +16,19 @@ It checks the STATIC, state-independent shape only:
   - the ## headings appear in render_plan_body() order;
   - each section's blurb equals the renderer's literal text (or is absent
     where the renderer emits none);
-  - every bullet matches the renderer's format "- **#N**: title" with at
-    most one trailing renderer suffix, and that suffix is section-scoped
-    (see ALLOWED_SUFFIXES): *(curated)* only in Proposed, *(architect)* /
-    *(hermit)* only in Proposed (Architect / Hermit) — the renderer
-    concatenates those two lists — and no suffix in any other bullet
-    section. A renderer suffix in the wrong section, or any other trailing
-    annotation, fails, in any order (a hand-added *(held)* last, or a
-    second annotation placed before a valid suffix); a mid-title *(word)*
-    is not inspected;
-  - the Backlog Balance table carries exactly the renderer's ten row labels
-    in order (count values are state-dependent and NOT checked).
+  - every bullet matches the renderer's format "- **#N**: title" followed
+    only by the trailing annotations that section's render appends, in
+    render order (see BULLET_SUFFIXES). The renderer appends ` *(held)*`
+    to Very Important, Important, PRs Awaiting Review, Proposed, Proposed
+    (Architect / Hermit) and Epics bullets (after the section tag, where
+    there is one), ` — closes #N, #M` (Approved only) then ` *(held)*` /
+    ` *(held: <reason>)*` then ` *(draft: not queued)*` to Approved and
+    Operator Attention bullets, and ` — open PR #N (stage)` to Issues with
+    Open PRs bullets; a suffix the renderer never appends there, a missing
+    suffix it always appends, a second trailing annotation, or a reordered
+    pair of them fails. A mid-title *(word)* is not inspected;
+  - the Backlog Balance table carries exactly the renderer's eleven row
+    labels in order (count values are state-dependent and NOT checked).
 
 It deliberately does NOT check agreement with live forge label state —
 whether a section should hold bullets or _None._ right now is unknowable
@@ -34,10 +36,10 @@ offline, so this check proves shape fidelity, never content agreement.
 Byte-fidelity to a live tick remains update_work_plan()'s job.
 
 Expected headings, blurbs and row labels are held as one literal table
-below, citing .loom/roles/guide.md render_plan_body() (lines 2004-2135 as
-of 8094de7). A Loom resync that changes the renderer turns this check red,
-which is the "edit renderer and committed file together" rule made
-mechanical.
+below, citing .loom/roles/guide-documents.md render_plan_body() as
+installed at Loom v0.20.192. A Loom resync that changes the renderer turns
+this check red, which is the "edit renderer and committed file together"
+rule made mechanical.
 
 Exit codes: 0 shape ok, 1 shape violation, 2 could-not-run. Stdlib only.
 """
@@ -49,50 +51,105 @@ import sys
 START_MARKER = "<!-- guide:plan-body:start -->"
 END_MARKER = "<!-- guide:plan-body:end -->"
 
+# Source: .loom/roles/guide-documents.md render_plan_body() (Loom v0.20.192).
+OPEN_PR_BLURB = (
+    "`loom:issue` issues an open linked PR already holds — native admission "
+    "would refuse them (`OPEN_PR`); listed with the PR and its stage, not "
+    "counted above.")
+# The one blurb the renderer varies: the 200-PR inventory note is appended
+# when its open-PR read hits the limit. The unreadable-inventory variant
+# never reaches a committed plan — update_work_plan() refuses to write it.
+OPEN_PR_LIMIT_NOTE = (
+    "_Open-PR inventory hit its 200-PR read limit — open-PR linkage below "
+    "may be incomplete._")
+
 # One literal table: (heading, blurb) in render_plan_body() order. blurb is
-# None where section() is called with an empty blurb (no blurb line emitted).
-# Source: .loom/roles/guide.md render_plan_body() (2004-2135 as of 8094de7).
+# None where section() is called with an empty blurb (no blurb line emitted)
+# and a tuple when the renderer emits more than one literal.
 SECTIONS = [
     ("Operator Attention: Merge-Risk-Hold Pileup",
-     "Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) "
-     "— only a human merge decision is missing."),
+     "Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — "
+     "a human merge decision, or the prerequisite shown, is missing."),
     ("Very Important",
      "`loom:very-important` (one counts per workspace); every stage takes "
      "these first."),
     ("Important", "`loom:important`; taken before unlabelled work."),
-    ("Ready", "Human-approved issues ready for implementation (`loom:issue`)."),
+    ("Ready",
+     "Human-approved issues (`loom:issue`) ready for implementation — "
+     "excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), "
+     "`loom:building`, and issues with an open linked PR (native admission "
+     "`OPEN_PR`; listed under Issues with Open PRs)."),
+    ("Issues with Open PRs (Not Dispatchable)",
+     (OPEN_PR_BLURB, OPEN_PR_BLURB + " " + OPEN_PR_LIMIT_NOTE)),
     ("In Progress", "Issues currently being built (`loom:building`)."),
-    ("PRs Awaiting Review", "PRs waiting on Judge (`loom:review-requested`)."),
+    ("PRs Awaiting Review",
+     "PRs waiting on Judge (`loom:review-requested`)."),
     ("Approved (Awaiting Merge)",
-     "PRs that passed review and are queued for Champion auto-merge "
-     "(`loom:pr`)."),
+     "PRs that passed review (`loom:pr`); unmarked PRs are queued for "
+     "Champion auto-merge, PRs marked `*(held …)*` are not (the hold "
+     "decides), and PRs marked `*(draft: not queued)*` are drafts the "
+     "Champion queue skips."),
     ("Proposed", "Issues carrying `loom:curated`."),
     ("Proposed (Architect / Hermit)", None),
     ("Epics", None),
     ("Backlog Balance", None),
 ]
 
-# Renderer bullet suffixes are section-scoped: render_plan_body() appends
-# *(curated)* only to the Proposed list (.loom/roles/guide.md:2088) and
-# *(architect)* / *(hermit)* only to the concatenated Architect/Hermit
-# proposals list (guide.md:2091/2093, joined at :2094 and emitted as the
-# "Proposed (Architect / Hermit)" section at :2110). Every other bullet
-# section (held, Very Important, Important, Ready, In Progress, PRs
-# Awaiting Review, Approved, Epics) is emitted suffix-less, so a suffix
-# there can never survive a Guide render. Sections absent from this table
-# take no suffix.
-ALLOWED_SUFFIXES = {
-    "Proposed": ("curated",),
-    "Proposed (Architect / Hermit)": ("architect", "hermit"),
+
+def _suffix(pattern, label, required=False):
+    """One trailing annotation: (regex anchored at the bullet's end, label
+    for messages, whether the renderer appends it to every bullet)."""
+    return (re.compile(pattern + "$"), label, required)
+
+
+_STAGE = (r"(?:held|approved|fix in progress|changes requested|in review|draft"
+          r"|unlabeled)")
+_CLOSES = r" — closes #\d+(?:, #\d+)*"
+_OPEN_PR = rf" — open PRs? #\d+ \({_STAGE}\)(?:, #\d+ \({_STAGE}\))*"
+HELD = _suffix(r" \*\(held\)\*", "*(held)*")
+# approved_hold_suffix(): the reason is flattened PR-body free text with
+# every `*` stripped (so it cannot end the annotation early) and at most 160
+# characters; it may contain spaces, punctuation and digits.
+HOLD = _suffix(r" \*\(held(?:: [^*]{1,160})?\)\*",
+               "*(held)* or *(held: <reason>)*")
+HOLD_REQUIRED = (HOLD[0], HOLD[1], True)
+DRAFT = _suffix(r" \*\(draft: not queued\)\*", "*(draft: not queued)*")
+CLOSES = _suffix(_CLOSES, "— closes #N, #M")
+OPEN_PR = _suffix(_OPEN_PR, "— open PR #N (stage)", required=True)
+CURATED = _suffix(r" \*\(curated\)\*", "*(curated)*", required=True)
+ARCH_OR_HERMIT = _suffix(r" \*\((?:architect|hermit)\)\*",
+                         "*(architect)* or *(hermit)*", required=True)
+
+# Per bullet section, the annotations render_plan_body() appends, in render
+# order. Ready and In Progress render the bare title, so they take no entry.
+BULLET_SUFFIXES = {
+    "Operator Attention: Merge-Risk-Hold Pileup": (HOLD_REQUIRED, DRAFT),
+    "Very Important": (HELD,),
+    "Important": (HELD,),
+    "Issues with Open PRs (Not Dispatchable)": (OPEN_PR,),
+    "PRs Awaiting Review": (HELD,),
+    "Approved (Awaiting Merge)": (CLOSES, HOLD, DRAFT),
+    "Proposed": (CURATED, HELD),
+    "Proposed (Architect / Hermit)": (ARCH_OR_HERMIT, HELD),
+    "Epics": (HELD,),
 }
+
+# Any trailing annotation at all, left on a title after the section's own
+# suffixes are stripped: a second annotation, a renderer suffix the section
+# does not emit or cannot produce (a malformed one included), or any other
+# hand-added " *(...)*".
+ANNOTATION_RE = re.compile(
+    r"(?: \*\([^*]*\)\*| \*\(held.*\)\*"
+    r"| — closes #.*| — open PRs? #.*)$")
 
 # Backlog Balance row labels, in render_plan_body() order (same source).
 BACKLOG_ROWS = [
     "Operator merge-risk holds",
     "Very important",
     "Important",
-    "Ready (`loom:issue`)",
+    "Ready (`loom:issue`, net of holds/building/open-linked-PRs)",
     "In Progress (`loom:building`)",
+    "Held, no other bucket",
     "PRs awaiting review",
     "Approved PRs awaiting merge",
     "Curated",
@@ -106,14 +163,6 @@ NONE_BODY = "_None._"
 
 # "- **#N**: title" — the only bullet shape render_plan_body() emits.
 BULLET_RE = re.compile(r"^- \*\*#\d+\*\*: (.+)$")
-# A trailing " *(word)*" annotation on a title, e.g. the hand-added
-# "*(held)*" from PRs #247/#248. Validated against the section's
-# ALLOWED_SUFFIXES entry because a plain `.+` title regex would greedily
-# swallow any suffix and let the annotation through. Applied twice in the
-# bullet check: first to the title for a second trailing annotation (the
-# #251 doubled-suffix rule), then the one remaining suffix is looked up by
-# section name (#253). Mid-title *(word)* is never inspected.
-SUFFIX_RE = re.compile(r" \*\(([A-Za-z][A-Za-z ]*)\)\*$")
 COUNT_RE = re.compile(r"^\d+$")
 
 
@@ -177,12 +226,13 @@ def _check_section_body(errors, body, name, blurb, is_last, heading_lineno,
         return
     body = body[1:]
     if blurb is not None:
-        if not body or body[0] != blurb:
+        blurbs = (blurb,) if isinstance(blurb, str) else blurb
+        if not body or body[0] not in blurbs:
             got = body[0] if body else "<section truncated>"
             errors.append(
                 f"section {name!r} (line {offset + 1}): blurb mismatch — "
-                f"render_plan_body() emits {blurb!r}, committed region has "
-                f"{got!r}")
+                f"render_plan_body() emits {' or '.join(repr(b) for b in blurbs)}, "
+                f"committed region has {got!r}")
             return
         body = body[1:]
         if not body or body[0] != "":
@@ -227,34 +277,47 @@ def _check_section_body(errors, body, name, blurb, is_last, heading_lineno,
                 f"section {name!r} (line {lineno}): line does not match the "
                 f"renderer bullet format '- **#N**: title': {line!r}")
             continue
-        sm = SUFFIX_RE.search(m.group(1))
-        if sm:
-            # A second trailing annotation before the suffix is unrendered
-            # in any order (issue #251) — checked first, so its message is
-            # stable whatever the trailing suffix is.
-            sm2 = SUFFIX_RE.search(m.group(1)[:sm.start()])
-            if sm2:
-                errors.append(
-                    f"section {name!r} (line {lineno}): unrendered annotation "
-                    f"*({sm2.group(1).strip()})* — render_plan_body() appends "
-                    "at most one bullet suffix; a second trailing annotation "
-                    "never renders")
-                continue
-            # Issue #253: the renderer's suffixes are section-scoped
-            # (ALLOWED_SUFFIXES); a renderer-valid suffix in the wrong
-            # section can never survive a Guide render either.
-            suffix = sm.group(1).strip()
-            allowed = ALLOWED_SUFFIXES.get(name, ())
-            if suffix not in allowed:
-                if allowed:
-                    emits = ("only " + " or ".join(f"*({s})*" for s in allowed)
-                             + " bullet suffixes")
-                else:
-                    emits = "no bullet suffix"
-                errors.append(
-                    f"section {name!r} (line {lineno}): unrendered annotation "
-                    f"*({suffix})* — render_plan_body() emits {emits} in this "
-                    "section")
+        _check_bullet(errors, name, lineno, m.group(1))
+
+
+def _emits(slots):
+    """Describe the suffixes the renderer appends in a section, for messages."""
+    if not slots:
+        return "no bullet suffix"
+    if len(slots) == 1:
+        _, label, required = slots[0]
+        return f"only {'the' if required else 'an optional'} {label} bullet suffix"
+    parts = [label if required else f"an optional {label}"
+             for _, label, required in slots]
+    return "only " + " then ".join(parts) + " bullet suffixes"
+
+
+def _check_bullet(errors, name, lineno, title):
+    """Check one bullet title against the section's suffix slots."""
+    slots = BULLET_SUFFIXES.get(name, ())
+    matched = [False] * len(slots)
+    # Right to left: the last slot the renderer appends is the one a
+    # trailing annotation can be, and every slot before it is optional or
+    # distinguishable by its own literal, so skipping is unambiguous.
+    for k in range(len(slots) - 1, -1, -1):
+        m = slots[k][0].search(title)
+        if m:
+            title = title[:m.start()]
+            matched[k] = True
+    m = ANNOTATION_RE.search(title)
+    if m:
+        errors.append(
+            f"section {name!r} (line {lineno}): unrendered annotation "
+            f"{m.group(0).strip()} — render_plan_body() emits "
+            f"{_emits(slots)} in this section")
+        return
+    missing = [slots[k][1] for k in range(len(slots))
+               if slots[k][2] and not matched[k]]
+    if missing:
+        errors.append(
+            f"section {name!r} (line {lineno}): missing renderer suffix — "
+            f"render_plan_body() always appends {', '.join(missing)} in this "
+            "section")
 
 
 def _check_table(errors, body, offset):
@@ -266,7 +329,7 @@ def _check_table(errors, body, offset):
         errors.append(
             f"section {name!r} (line {offset + 1}): table has {len(body)} "
             f"rows, render_plan_body() emits {len(expected)} "
-            "(header, separator, 10 buckets)")
+            f"(header, separator, {len(BACKLOG_ROWS)} buckets)")
         return
     if body[0] != TABLE_HEADER or body[1] != TABLE_SEPARATOR:
         errors.append(

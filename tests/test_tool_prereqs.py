@@ -120,13 +120,17 @@ class _Env(unittest.TestCase):
             f.write(data)
 
     def run_suites(self, suites):
-        """[(case id, outcome, reason)] for every case of the suites."""
+        """[(case id, outcome, reason)] for every case of the suites.
+
+        A private loader, not defaultTestLoader: the fast lane's -k patterns
+        sit on the default one and would filter these cases out entirely.
+        """
         seen = []
         for name in suites:
             suite = suite_class(name)
             with preserved(suite, ICARUS_STATE + YOSYS_STATE):
                 result = _Outcomes()
-                unittest.defaultTestLoader.loadTestsFromTestCase(
+                unittest.TestLoader().loadTestsFromTestCase(
                     suite).run(result)
             self.assertGreaterEqual(
                 len(result.seen), 1, f"{name} contributed no test case")
@@ -282,6 +286,16 @@ class SuiteSkipControlTests(_Env):
         seen = self.run_suites(ICARUS_SUITES + YOSYS_SUITES)
         self.assert_skipped_on(seen, ICARUS_REASON,
                                SKIP + LIBERTY_REASON + PDK.missing_reason())
+
+    def test_outer_name_patterns_do_not_filter_the_nested_cases(self):
+        """The fast lane's -k selection must not empty the replayed suites."""
+        with mock.patch.object(unittest.defaultTestLoader, "testNamePatterns",
+                               ["*no_such_test*"]):
+            seen = self.run_suites(ICARUS_SUITES[:1])
+        self.assertEqual([case for case, _, _ in seen], [
+            "test_h01.TestEquivalence.test_equivalence_bit_exact_live",
+            "test_h01.TestEquivalence.test_negative_control_mutant_fails_equivalence",
+        ])
 
 
 if __name__ == "__main__":

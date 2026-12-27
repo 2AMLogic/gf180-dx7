@@ -1450,7 +1450,7 @@ class RtlExactCheckTests(unittest.TestCase):
 
     # DR-0016's committed Icarus report. The capability check is read-only.
     BASELINE_REPORT_SHA256 = (
-        "63cf95c2d663640f76cf47e03edc6fc065fcc8d2c3779d576fcf204fd9f48ba3"
+        "b22f0264f1b9fd2cf35ef627defc9c3d33304062f01493c9f53a9e6ca1f9aa0d"
     )
     STAMP = REPO / "evidence" / "capabilities" / "rtl-exact.json"
     GLITCH = (

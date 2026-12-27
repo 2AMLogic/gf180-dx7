@@ -380,14 +380,14 @@
         "Budgets are never inferred from RTL or reference self-agreement"
       ],
       "id": "fixed-model",
-      "local_state": "NOT_RUN",
+      "local_state": "STALE",
       "prereqs": [
         "comparator",
         "numeric-profile",
         "traces"
       ],
       "reasons": [
-        "recorded check did not run (exit_code=2)",
+        "covered bytes changed: tests/test_capabilities.py",
         "prerequisite not demonstrated: comparator=BLOCKED, numeric-profile=BLOCKED, traces=BLOCKED"
       ],
       "required_negative_controls": [
@@ -529,7 +529,7 @@
         "rtl-core"
       ],
       "reasons": [
-        "covered bytes changed: docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md, rtl/dx7_core.v",
+        "covered bytes changed: docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md, evidence/t1-functional/report.json, rtl/dx7_core.v",
         "prerequisite not demonstrated: rtl-core=BLOCKED"
       ],
       "required_negative_controls": [

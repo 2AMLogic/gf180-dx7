@@ -156,7 +156,7 @@
   "request_sha256": "b28d8573b79a3b2a233da979001cde14bc379f79261f4058fde2c8ae7c646720",
   "rtl_sha256": {
    "rtl/alg_router.v": "dda373aa918c0d6b5248b27902b8a127143daea28e69b7b63739779a7b2c467d",
-   "rtl/dx7_core.v": "72a466283a96298eaedffa5304f8e9b2f799775ae3e6aebb8f2df9808cb094ca",
+   "rtl/dx7_core.v": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "rtl/env_unit.v": "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
    "rtl/tb_dx7_core.v": "e2f363f3c21f3c95caa1e73c95d066453f348ea48b263f5732c26628ea9c8fea"
   }
@@ -169,7 +169,7 @@
  "tests": [
   {
    "name": "case_dir_base",
-   "real_time_s": 732.212,
+   "real_time_s": 1381.088,
    "sim_time_ns": 1.0,
    "status": "passed"
   },
@@ -259,7 +259,7 @@
   },
   {
    "name": "case_ev_pitch_bend_down",
-   "real_time_s": 0.001,
+   "real_time_s": 0.0,
    "sim_time_ns": 1.0,
    "status": "passed"
   },

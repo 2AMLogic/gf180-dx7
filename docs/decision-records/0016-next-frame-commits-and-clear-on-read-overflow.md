@@ -88,16 +88,19 @@ Probe host: Linux x86_64, Verilator `5.050 2026-07-01 rev vUNKNOWN-built20261222
 
 **H08 `inj-ovf-combined`:** `uread 0xd7140001` (stale word, OVERFLOW=0) for the write rejected inside the window, then qread `[2] = 0xd7120001` (the drop survived that consume), `[3] = 0xd7100001`. A second combined transfer with a pre-existing drop returned `0xd7160001` during the write and zero during its trailing acknowledgement.
 
-**Functional evidence.** The 23-window Icarus report and both mutant
-reports at commit `abdb6e9` were produced on core `72a46628…`. The clean report records
-85,952 sample comparisons on that pin. A fresh four-state playback on
-`d26e8bad…` detected both controls on `stress-sum16`. The glitch first
-diverged at index 849 (expected 23300, actual 23316), and the sum-order
-control at index 397 (expected 2, actual 1024). For the current provenance and coverage, inspect the
-`rtl_sha256`, `cases` and `not_graded` fields in
-`evidence/t1-functional/report.json` and the coverage recorded in
-`evidence/capabilities/rtl-exact.json`. A source-hash mismatch makes the
-corresponding result STALE for this core.
+**Functional evidence.** The clean Icarus report on core `d26e8bad…`
+records **PASS** across 23 selected windows (85,952 bit-exact sample
+comparisons). Its SHA-256 is `b22f0264f1b9fd2cf35ef627defc9c3d33304062f01493c9f53a9e6ca1f9aa0d`.
+The eleven ungraded dev cases remain **NOT_RUN**, and `stress-burst`
+compares only silence. Both four-state controls on `stress-sum16` detect
+the intended sample divergence on the same core. The glitch first diverged
+at index 849 (expected 23300, actual 23316), and the sum-order control at
+index 397 (expected 2, actual 1024). For provenance and coverage, inspect
+`rtl_sha256`, `cases` and `not_graded` in
+`evidence/t1-functional/report.json` and the independent registered check
+and control outputs in `evidence/capabilities/rtl-exact.json`. The report
+and controls at commit `abdb6e9` remain historical evidence for core
+`72a46628…`. A source-hash mismatch makes the corresponding result STALE.
 
 Reproduce the graded windows and controls with the pinned Icarus 13.0,
 cocotb 2.1.0 and klt 0.8.0 environment:

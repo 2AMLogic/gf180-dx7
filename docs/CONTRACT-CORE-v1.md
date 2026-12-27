@@ -439,11 +439,13 @@ driven as registered outputs (no CDC except two-flop-synchronized SPI pins).
     the three drain-until-empty control runs) and the H08 `ovf` /
     `ovf-combined` injections are refreshed on the new core, with the
     `-DH08_MUTATE_OVF_RESET_ONLY` control failing as required.
-  - The 23-case Icarus functional report at commit `abdb6e9` covers core
-    `72a46628…`. Its result is **STALE** for the mode-0 timing revision
-    until the complete run is reproduced on that pin. The refreshed H07
-    stress report records four passing Verilator cases on `d26e8bad…`. The core contract
-    binds the full H07 report to its DR-0012 fingerprint with a **STALE**
+  - The regenerated Icarus functional report on `d26e8bad…` records
+    **PASS** for 23 selected windows (85,952 sample comparisons) and
+    **NOT_RUN** for 11 ungraded cases. The clean report and the separate
+    `rtl-exact` capability stamp record their source hashes and coverage.
+    The refreshed H07 stress report records four passing Verilator cases
+    on `d26e8bad…`. The core contract binds the full H07 report to its
+    DR-0012 fingerprint with a **STALE**
     disposition for the DR-0016 fingerprint. A current H07 PASS requires
     two clean runs of all 34 cases. H07 synthesis, cone equivalence, mapped
     census and H10 synthesis evidence also remain **STALE**. See the

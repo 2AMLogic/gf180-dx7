@@ -777,7 +777,7 @@
           "evidence/h08-pin/runs/bd-*"
         ],
         "status": "STALE",
-        "scope": "Prior-pin full H07 conformance and synthesis, H10 synthesis, cone LEC and mapped census remain STALE. The current Icarus report passes 23 selected cases and both negative controls detect divergence. Four current-pin H07 stress cases pass. Consult the separate rtl-exact stamp and H08 run summary for their individual coverage."
+        "scope": "Prior-pin full H07 conformance and synthesis, H10 synthesis, cone LEC and mapped census remain STALE. The current Icarus report passes 23 selected windows (85,952 sample comparisons), with eleven ungraded cases NOT_RUN. Both current-pin negative-control reports detect divergence. Four current-pin H07 stress cases pass. The separate rtl-exact stamp must bind the current clean report and core before citing its check result. Consult that stamp and H08 run summary for their individual coverage."
       }
     ]
   },

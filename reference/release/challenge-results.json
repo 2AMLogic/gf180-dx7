@@ -6,7 +6,7 @@
     "path": "spec/release-vectors-v1.json",
     "sha256": "5e9d3ddf7c7c88e907d33e8557d2648531bbaaaec25e5e2ca4850bd67d5e8383"
   },
-  "protocol_note": "Thresholds and the challenge set were frozen in the preregistration (spec/release-vectors-v1.json) BEFORE any challenge render was inspected; this run evaluated the challenge at those frozen thresholds and records the verdicts unmodified. Thresholds were never tuned after inspection and never will be in place (issue #24 non-goals): a failure is a bounded finding, and any threshold change is a decision record plus a full re-freeze. The challenge runs happened at the frozen thresholds recorded in this bundle.",
+  "protocol_note": "Thresholds and the challenge set were frozen in the preregistration (spec/release-vectors-v1.json) BEFORE any challenge render was inspected. Thresholds were never tuned after inspection and never will be in place (issue #24 non-goals): a failure is a bounded finding, and any threshold change is a decision record plus a full re-freeze. This run did NOT evaluate the challenge: 0 of 21 cases were compared against the oracle.",
   "oracle": {
     "available": false,
     "detail": "oracle binary not found at /Users/joseph/dx7-oracle-marki/dx7-oracle (pinned sha256 6e17a540fd6be55190824539deeb256a25e80675e2424638d3c1a8718388ed42); the oracle lives outside this repository and must be built/verified there first"

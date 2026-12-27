@@ -440,6 +440,44 @@ class TestRetainedArchiveGatedRows(unittest.TestCase):
                 self._build(td, retain_from=pred, spec_path=spec)
             self.assertIn("declared by the refreeze record", str(ctx.exception))
 
+    def test_wrong_predecessor_fails_even_when_its_row_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            self._build(td / "first")
+            with self.assertRaises(BuildFail) as ctx:
+                self._build(td / "second",
+                            retain_from=td / "first" / "out" / "manifest.json")
+            self.assertIn("declared by the refreeze record",
+                          str(ctx.exception))
+            self.assertFalse(
+                (td / "second" / "out" / "manifest.json").exists())
+
+    def _cli(self, td: Path, *extra: str) -> tuple[int, str]:
+        absent = td / "absent" / "DX7_AllTheWeb.zip"
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(n08_build_release, "DEFAULT_ARCHIVE", absent), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = n08_build_release.main(
+                ["--out", str(td / "out"), "--only", ARCHIVE_GATED, *extra])
+        return code, out.getvalue() + err.getvalue()
+
+    def test_cli_reports_not_run_when_no_vector_is_produced(self):
+        with tempfile.TemporaryDirectory() as raw:
+            code, console = self._cli(Path(raw))
+            self.assertEqual(code, 2, console)
+            self.assertIn("n08_build_release: NOT_RUN", console)
+            self.assertNotIn("PASS", console)
+
+    def test_cli_fails_on_a_wrong_predecessor_before_publishing(self):
+        with tempfile.TemporaryDirectory() as raw:
+            td = Path(raw)
+            pred, _ = self._predecessor(td)
+            code, console = self._cli(td, "--retain-from", str(pred))
+            self.assertEqual(code, 1, console)
+            self.assertIn("declared by the refreeze record", console)
+            self.assertFalse((td / "out" / "manifest.json").exists())
+
     def test_retention_requires_an_intact_predecessor_manifest(self):
         with tempfile.TemporaryDirectory() as raw:
             td = Path(raw)
@@ -677,6 +715,9 @@ class TestChallengeRecord(unittest.TestCase):
         self.assertIn("BEFORE any challenge render was inspected", note)
         self.assertIn("frozen", note)
         self.assertIn("never", note)
+        if self.results["summary"]["agree_exact"] == 0:
+            self.assertNotIn("this run evaluated", note.lower())
+            self.assertIn("did NOT evaluate", note)
 
     def test_every_preregistered_case_present_and_exact(self):
         self._assert_qualified(self.results)
@@ -753,6 +794,7 @@ class TestChallengeWithoutOracle(unittest.TestCase):
             self.assertNotIn("oracle_pcm_sha256", row)
         self.assertEqual(record["summary"]["not_run"], 21)
         self.assertEqual(record["summary"]["agree_exact"], 0)
+        self.assertIn("did NOT evaluate", record["protocol_note"])
         self.assertEqual((self.release / CHALLENGE.name).read_bytes(),
                          self.committed)
 

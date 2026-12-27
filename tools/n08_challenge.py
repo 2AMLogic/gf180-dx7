@@ -74,12 +74,20 @@ RATE = 48000
 PROTOCOL_NOTE = (
     "Thresholds and the challenge set were frozen in the preregistration "
     "(spec/release-vectors-v1.json) BEFORE any challenge render was "
-    "inspected; this run evaluated the challenge at those frozen "
-    "thresholds and records the verdicts unmodified. Thresholds were "
-    "never tuned after inspection and never will be in place (issue #24 "
-    "non-goals): a failure is a bounded finding, and any threshold change "
-    "is a decision record plus a full re-freeze. The challenge runs "
-    "happened at the frozen thresholds recorded in this bundle.")
+    "inspected. Thresholds were never tuned after inspection and never will "
+    "be in place (issue #24 non-goals): a failure is a bounded finding, and "
+    "any threshold change is a decision record plus a full re-freeze.")
+
+
+def protocol_note(n_compared: int, n_cases: int) -> str:
+    """The protocol note, claiming an evaluation only for rows compared
+    against the oracle."""
+    if n_compared == 0:
+        return (PROTOCOL_NOTE + f" This run did NOT evaluate the challenge: "
+                f"0 of {n_cases} cases were compared against the oracle.")
+    return (PROTOCOL_NOTE + f" This run compared {n_compared} of {n_cases} "
+            "cases against the oracle at those frozen thresholds and records "
+            "the verdicts unmodified.")
 
 
 def run_challenge(release_dir: Path, oracle_path: Path | None,
@@ -222,7 +230,8 @@ def run_challenge(release_dir: Path, oracle_path: Path | None,
         "bundle_sha256": manifest["bundle_sha256"],
         "thresholds_frozen_before_challenge": True,
         "thresholds_source": covered["spec"],
-        "protocol_note": PROTOCOL_NOTE,
+        "protocol_note": protocol_note(n_agree + n_fail,
+                                       len(challenge_ids)),
         "oracle": oracle_state,
         "summary": {
             "challenge_cases": len(challenge_ids),

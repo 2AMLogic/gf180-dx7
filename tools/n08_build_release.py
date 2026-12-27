@@ -355,10 +355,6 @@ def _retain_row(row: dict, source: CaseSource,
     if retain is None:
         return None, "no predecessor bundle named (--retain-from)"
     pred_manifest, pred_dir = retain
-    if bundle_hash(pred_manifest["covered"]) != pred_manifest["bundle_sha256"]:
-        raise BuildFail(
-            "--retain-from manifest is not intact: its bundle hash does not "
-            "cover its content")
     case_id = row["id"]
     pred_row = next((c for c in pred_manifest["covered"]["cases"]
                      if c["id"] == case_id), None)
@@ -378,13 +374,7 @@ def _retain_row(row: dict, source: CaseSource,
         if pred_row.get(key) != want:
             return None, (f"predecessor row for {case_id} has a different "
                           f"{key}: inputs are not the frozen ones")
-    declared = (spec.get("refreeze") or {}).get("predecessor_bundle_sha256")
     predecessor = pred_manifest["bundle_sha256"]
-    if predecessor != declared:
-        raise BuildFail(
-            f"--retain-from names bundle {str(predecessor)[:12]}, not the "
-            f"predecessor {str(declared)[:12]} declared by the refreeze "
-            "record")
     vector = pred_manifest["covered"]["vectors"].get(case_id)
     if vector is None or vector["sha256"] != pred_row["expected_pcm_sha256"]:
         raise BuildFail(
@@ -441,6 +431,20 @@ def build_bundle(out_dir: Path, *, only: list[str] | None = None,
         if not isinstance(pred_manifest.get("covered"), dict) or \
                 not pred_manifest.get("bundle_sha256"):
             raise BuildFail("--retain-from is not a release manifest")
+        # Identity is checked once, before any row is rendered or skipped, so
+        # a wrong predecessor never yields a manifest.
+        predecessor = pred_manifest["bundle_sha256"]
+        if bundle_hash(pred_manifest["covered"]) != predecessor:
+            raise BuildFail(
+                "--retain-from manifest is not intact: its bundle hash does "
+                "not cover its content")
+        declared = (spec.get("refreeze") or {}).get(
+            "predecessor_bundle_sha256")
+        if predecessor != declared:
+            raise BuildFail(
+                f"--retain-from names bundle {str(predecessor)[:12]}, not the "
+                f"predecessor {str(declared)[:12]} declared by the refreeze "
+                "record")
         retain = (pred_manifest, Path(retain_from).parent)
 
     profile_sha = sha256_file(PROFILE_PATH)
@@ -634,6 +638,12 @@ def main(argv=None) -> int:
     except BuildFail as exc:
         print(f"n08_build_release: FAIL — {exc}", file=sys.stderr)
         return 1
+    if summary["n_cases"] == 0:
+        print(
+            f"n08_build_release: NOT_RUN — no selected case vector could be "
+            f"produced ({summary['n_not_run']} NOT_RUN); manifest: "
+            f"{summary['out_dir'] / 'manifest.json'}")
+        return 2
     print(
         f"n08_build_release: PASS — {summary['n_cases']} case vector(s) "
         f"({summary['n_dev']} dev / {summary['n_challenge']} challenge, "

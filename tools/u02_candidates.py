@@ -19,8 +19,14 @@ Subcommands:
              (deterministic; only content, no clock reads).
   render-kit for every candidate, run tools/audition.py render --phrase all
              into corpus/u02-candidates/renders/<hash12>-<name>/ (idempotent:
-             complete render dirs are skipped). Verifies the pinned oracle
-             identity BEFORE the batch; exits 2 naming the missing piece.
+             a candidate is skipped only when its cache VERIFIES -- its
+             render-summary.json parses as a JSON object AND every phrase
+             render.wav is a non-empty, well-formed mono 16-bit 48 kHz WAV.
+             File presence alone is not completion; anything missing,
+             unreadable or malformed is re-rendered. Structural only: a
+             verified cache is not proof the audio matches the pinned
+             renderer.) Verifies the pinned oracle identity BEFORE the batch;
+             exits 2 naming the missing piece.
 
 Selection is deterministic and documented -- no randomness, no taste:
 
@@ -73,8 +79,10 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
+import wave
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -996,20 +1004,56 @@ def preflight_oracle() -> None:
           f"{identity['binary']['sha256'][:16]}…")
 
 
+def cached_wav_valid(path: Path, rate: int) -> bool:
+    """True when `path` is a non-empty WAV with the shape write_wav16
+    (tools/render_reference.py) writes: opens with the stdlib wave module,
+    mono, 16-bit, at `rate`, declares more than 0 frames and holds exactly
+    the frame bytes its header declares. Never raises -- a missing,
+    unreadable or malformed file is simply invalid."""
+    try:
+        with wave.open(str(path), "rb") as wf:
+            if (wf.getnchannels(), wf.getsampwidth(),
+                    wf.getframerate()) != (1, 2, rate):
+                return False
+            n_frames = wf.getnframes()
+            if n_frames <= 0:
+                return False
+            data = wf.readframes(n_frames)
+    except (OSError, EOFError, wave.Error, struct.error):
+        return False
+    return len(data) == n_frames * 2
+
+
+def render_dir_complete(out_dir: Path, phrase_ids: list[str],
+                        rate: int) -> bool:
+    """Resume rule (issue #348): a render dir is complete only when its
+    render-summary.json parses as a JSON object AND every phrase render.wav
+    passes cached_wav_valid. Never raises. Structural only -- this does not
+    establish that cached audio matches the pinned renderer, voice or
+    phrase set."""
+    try:
+        summary = json.loads(
+            (out_dir / "render-summary.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(summary, dict):
+        return False
+    return all(cached_wav_valid(out_dir / pid / "render.wav", rate)
+               for pid in phrase_ids)
+
+
 def render_kit(cand: dict, zip_arg: str | None) -> int:
-    phrases = load_audition_module().load_phrases(
+    audition = load_audition_module()
+    phrases = audition.load_phrases(
         REPO_ROOT / "spec" / "audition-phrases-v1.json")
     n_phrases = len(phrases)
+    phrase_ids = [p["id"] for p in phrases]
     renders_root = REPO_ROOT / "corpus" / "u02-candidates" / "renders"
     renders_root.mkdir(parents=True, exist_ok=True)
     done = skipped = 0
     for c in cand["candidates"]:
         out_dir = REPO_ROOT / c["render_dir"]
-        marker = out_dir / "render-summary.json"
-        complete = marker.is_file() and all(
-            (out_dir / p["id"] / "render.wav").is_file()
-            for p in phrases)
-        if complete:
+        if render_dir_complete(out_dir, phrase_ids, audition.RENDER_RATE):
             skipped += 1
             continue
         cmd = [sys.executable, str(REPO_ROOT / "tools" / "audition.py"),
@@ -1057,8 +1101,18 @@ def main(argv=None) -> int:
                            help="regenerate LISTENING-KIT.md from "
                                 "candidates.json")
     p_kit.add_argument("--candidates", type=Path, default=None)
-    p_rk = sub.add_parser("render-kit", help="render every candidate "
-                                             "(idempotent)")
+    p_rk = sub.add_parser(
+        "render-kit",
+        help="render every candidate (idempotent: skips only a candidate "
+             "whose cache verifies)",
+        description="Render every candidate with tools/audition.py render "
+                    "--phrase all. A candidate is skipped only when its "
+                    "cached render-summary.json parses as a JSON object AND "
+                    "every phrase render.wav is a non-empty, well-formed "
+                    "mono 16-bit 48 kHz WAV; file presence alone is not "
+                    "completion, so an empty, truncated or malformed cache "
+                    "is re-rendered. Structural check only: a verified cache "
+                    "is not proof the audio matches the pinned renderer.")
     p_rk.add_argument("--candidates", type=Path, default=None)
     args = parser.parse_args(argv)
     command = args.command or "select"

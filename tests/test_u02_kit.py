@@ -6,6 +6,11 @@ favorite overlap, every entry resolves in the committed catalog at its own
 path/slot, kit regenerates byte-identically minus the timestamp line) plus
 negative controls (a mutated manifest must fail validation).
 
+render-kit resume (issue #348, operator ruling r38-f42 option a) is also
+covered zip- and oracle-free: REPO_ROOT is pointed at a temporary tree and
+the renderer is stubbed, so the cache-verification rule and its
+presence-only negative control run everywhere.
+
 Environment-gated tests skip WITH REASON naming exactly what is missing:
 the full re-selection determinism check needs the pinned archive zip (the
 only clock-free re-run of selection), and the render-kit preflight needs
@@ -14,13 +19,20 @@ the pinned oracle binary. A skipped test is never reported as a pass.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
+import wave
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO / "tools") not in sys.path:
@@ -229,7 +241,6 @@ class TestValidationAndControls(unittest.TestCase):
         cls.mod = load_tool()
 
     def test_validate_subcommand_passes(self):
-        import subprocess
         proc = subprocess.run(
             ["python3", str(TOOL), "validate"],
             capture_output=True, text=True)
@@ -271,6 +282,181 @@ class TestValidationAndControls(unittest.TestCase):
         tampered["candidates"][0]["name"] = "DRIFTED NAME"
         self.assertIsNotNone(
             self.mod.check_kit_matches(tampered, KIT_PATH))
+
+
+# ---------------------------------------------------------------------------
+
+
+def wav_bytes(frames: int, channels: int = 1, width: int = 2,
+              rate: int = 48000) -> bytes:
+    """A WAV with the shape write_wav16 writes (default mono 16-bit
+    48 kHz) holding `frames` frames."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(width)
+        wf.setframerate(rate)
+        wf.writeframes(b"\0\1" * frames)
+    return buf.getvalue()
+
+
+class TestRenderKitResume(unittest.TestCase):
+    """render-kit resume (issue #348, operator ruling r38-f42 option a): a
+    cached render dir is complete only when its summary parses as a JSON
+    object and every phrase WAV is a non-empty, valid file. REPO_ROOT is a
+    temp tree and the renderer is a stub, so no oracle or archive is
+    needed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = load_tool()
+        cls.audition = cls.mod.load_audition_module()
+        cls.phrase_ids = [p["id"] for p in
+                          cls.audition.load_phrases(PHRASES_PATH)]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "spec").mkdir()
+        shutil.copy(PHRASES_PATH, self.root / "spec" / PHRASES_PATH.name)
+        self.cand = {"candidates": [copy.deepcopy(CAND["candidates"][0])]}
+        self.out_dir = self.root / self.cand["candidates"][0]["render_dir"]
+        self.enterContext(mock.patch.object(self.mod, "REPO_ROOT", self.root))
+        self.enterContext(mock.patch.object(
+            self.mod, "load_audition_module", return_value=self.audition))
+        self.renderer = self.enterContext(
+            mock.patch.object(self.mod, "subprocess"))
+
+    def phrase_wav(self, index: int) -> Path:
+        return self.out_dir / self.phrase_ids[index] / "render.wav"
+
+    def seed_cache(self, summary: bytes = b"{}\n",
+                   wav: bytes | None = None) -> None:
+        """Write a cached render: the summary bytes plus one `wav` blob per
+        phrase (a valid 64-frame WAV when None)."""
+        wav = wav_bytes(64) if wav is None else wav
+        self.out_dir.mkdir(parents=True)
+        (self.out_dir / "render-summary.json").write_bytes(summary)
+        for path in map(self.phrase_wav, range(len(self.phrase_ids))):
+            path.parent.mkdir()
+            path.write_bytes(wav)
+
+    def run_kit(self, exit_code: int = 0):
+        """render_kit with the stubbed renderer returning `exit_code`;
+        returns (exit code or raised Fail/NotRun, stdout, renderer calls)."""
+        self.renderer.run.reset_mock()
+        self.renderer.run.return_value = subprocess.CompletedProcess(
+            [], exit_code)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                result = self.mod.render_kit(self.cand, None)
+            except (self.mod.Fail, self.mod.NotRun) as exc:
+                result = exc
+        return result, out.getvalue(), self.renderer.run.call_count
+
+    def test_zero_byte_cache_is_rendered_and_exit_two_is_not_run(self):
+        """The original report's fixture: empty summary, 12 zero-byte
+        WAVs, renderer exit 2 -> exactly one renderer call, NotRun."""
+        self.seed_cache(summary=b"", wav=b"")
+        result, _out, calls = self.run_kit(exit_code=2)
+        self.assertIsInstance(result, self.mod.NotRun)
+        self.assertEqual(calls, 1)
+
+    def test_renderer_exit_one_after_incomplete_cache_is_fail(self):
+        self.seed_cache(summary=b"", wav=b"")
+        result, _out, calls = self.run_kit(exit_code=1)
+        self.assertIsInstance(result, self.mod.Fail)
+        self.assertEqual(calls, 1)
+
+    def test_each_defect_alone_causes_exactly_one_render(self):
+        self.assertEqual(len(self.phrase_ids), 12)
+        full = wav_bytes(64)
+        summary = self.out_dir / "render-summary.json"
+
+        def replace_with_dir(path: Path):
+            path.unlink()
+            path.mkdir()
+
+        defects = {
+            "unparseable summary":
+                lambda: summary.write_bytes(b"{not json"),
+            "summary is a JSON array":
+                lambda: summary.write_bytes(b"[]\n"),
+            "missing summary": summary.unlink,
+            "summary is a directory":
+                lambda: replace_with_dir(summary),
+            "zero-byte WAV":
+                lambda: self.phrase_wav(0).write_bytes(b""),
+            "header-only WAV (0 frames)":
+                lambda: self.phrase_wav(1).write_bytes(wav_bytes(0)),
+            "truncated WAV":
+                lambda: self.phrase_wav(2).write_bytes(full[:-37]),
+            "non-WAV file":
+                lambda: self.phrase_wav(3).write_bytes(b"not audio\n"),
+            "missing WAV": self.phrase_wav(4).unlink,
+            "WAV path is a directory":
+                lambda: replace_with_dir(self.phrase_wav(5)),
+            "stereo WAV":
+                lambda: self.phrase_wav(6).write_bytes(
+                    wav_bytes(64, channels=2)),
+            "8-bit WAV":
+                lambda: self.phrase_wav(7).write_bytes(wav_bytes(64, width=1)),
+            "44.1 kHz WAV":
+                lambda: self.phrase_wav(8).write_bytes(wav_bytes(64,
+                                                                 rate=44100)),
+        }
+        for label, defect in defects.items():
+            with self.subTest(label):
+                shutil.rmtree(self.out_dir, ignore_errors=True)
+                self.seed_cache()
+                defect()
+                result, out, calls = self.run_kit(exit_code=0)
+                self.assertEqual(result, 0)
+                self.assertEqual(calls, 1)
+                self.assertIn("1 rendered, 0 already complete", out)
+
+    def test_verified_cache_is_skipped_without_rendering(self):
+        """A valid summary and 12 valid WAVs: 0 calls, already complete.
+        The stub returns exit 2, so any renderer call would be NotRun."""
+        self.seed_cache()
+        result, out, calls = self.run_kit(exit_code=2)
+        self.assertEqual((result, calls), (0, 0), out)
+        self.assertIn("0 rendered, 1 already complete", out)
+
+    def test_renderer_leaving_no_output_is_called_again_each_run(self):
+        self.renderer.run.return_value = subprocess.CompletedProcess([], 0)
+        for _ in range(2):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.mod.render_kit(self.cand, None), 0)
+        self.assertEqual(self.renderer.run.call_count, 2)
+
+    def test_control_presence_only_check_reports_false_pass(self):
+        """Negative control: with the pre-#348 presence-only check restored,
+        the zero-byte fixture looks complete -- PASS with 0 renderer calls,
+        the false result the zero-byte test forbids. If this stops
+        reproducing, that test no longer targets the check."""
+        self.seed_cache(summary=b"", wav=b"")
+
+        def presence_only(out_dir, phrase_ids, _rate):
+            return (out_dir / "render-summary.json").is_file() and all(
+                (out_dir / pid / "render.wav").is_file() for pid in phrase_ids)
+
+        with mock.patch.object(self.mod, "render_dir_complete",
+                               presence_only):
+            result, out, calls = self.run_kit(exit_code=2)
+        self.assertEqual((result, calls), (0, 0), out)
+        self.assertIn("0 rendered, 1 already complete", out)
+
+    def test_docstring_and_help_state_the_completion_rule(self):
+        proc = subprocess.run(
+            [sys.executable, str(TOOL), "render-kit", "--help"],
+            capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for text in (self.mod.__doc__, proc.stdout):
+            self.assertIn("render-summary.json parses as a JSON object", text)
+            self.assertIn("non-empty", text)
 
 
 # ---------------------------------------------------------------------------

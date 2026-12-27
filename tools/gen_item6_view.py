@@ -15,7 +15,7 @@ DECISION = ROOT / "docs/decision-records/0008-core-schedule-contract.md"
 VIEW = ROOT / "spec/core-contract-v1.signoff.json"
 
 STATUS_MARKER = "- **Status:**"
-# DR-0008 owns the scope and verdicts paired with its ratified status.
+# DR-0008 owns the clock ruling. The H03 contract supplies the assessment.
 ITEM6_DISPOSITION = re.compile(
     r"^### Item 6 disposition\n\n```json\n(.*?)^```$", re.MULTILINE | re.DOTALL
 )
@@ -57,6 +57,8 @@ def derive_status(dr_text: str) -> str:
 
 
 def render_view(contract_bytes: bytes, dr_text: str) -> bytes:
+    contract = json.loads(contract_bytes)
+    budget = contract["budget_worst_case"]
     view = {"status": derive_status(dr_text)}
     if view["status"] == "ratified":
         blocks = ITEM6_DISPOSITION.findall(dr_text)
@@ -64,9 +66,17 @@ def render_view(contract_bytes: bytes, dr_text: str) -> bytes:
             raise ValueError("ratified DR-0008 requires one Item 6 disposition block")
         disposition = json.loads(blocks[0])
         view["ratification_scope"] = disposition["ratification_scope"]
-        view["schedule_assessment"] = disposition["schedule_assessment"]
+        historical = budget["historical_regression_vector"]
+        arbitrary_phase = historical["arbitrary_phase_drain"]
+        measured = contract["evidence_disposition"]["rtl_measured"]
+        view["schedule_assessment"] = {
+            "historical_vector_event_counts": historical["event_counts"],
+            "vector_margin_clocks_24m576": arbitrary_phase["margin_24m576"],
+            "all_admissible_frames_planning_24m576": budget["totals"]["verdict_24m576"],
+            "all_admissible_frames_rtl_deadline": measured["24m576_all_admissible_deadline"],
+        }
     view["contract_sha256"] = sha256_bytes(contract_bytes)
-    view["rows"] = json.loads(contract_bytes)["budget_worst_case"]["rows"]
+    view["rows"] = budget["rows"]
     return (json.dumps(view, indent=2) + "\n").encode("utf-8")
 
 

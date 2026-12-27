@@ -65,6 +65,7 @@ class Item6ContractViewTest(unittest.TestCase):
         )
 
     def assert_ratification_scope(self, view):
+        budget = json.loads(CONTRACT.read_bytes())["budget_worst_case"]
         self.assertEqual(
             view["ratification_scope"],
             {
@@ -74,26 +75,31 @@ class Item6ContractViewTest(unittest.TestCase):
                 "fallback_planning_verdict": "FAIL",
             },
         )
+        self.assertEqual(
+            view["ratification_scope"]["fallback_planning_verdict"],
+            budget["totals"]["verdict_12m288"],
+        )
         assessment = view["schedule_assessment"]
         rows = {row["id"]: row for row in view["rows"]}
         events = ("note_on_application", "note_off_application", "controller_events")
-        counts = {key: rows[key]["count"] for key in events}
+        counts = budget["historical_regression_vector"]["event_counts"]
         self.assertEqual(list(counts.values()), [16, 16, 16])
         self.assertEqual(assessment["historical_vector_event_counts"], counts)
         design_frame = 32_768
-        historical_cost = sum(
-            row["clocks"] if "clocks" in row else row["clocks_24m576"]
-            for row in rows.values()
-        )
-        self.assertEqual(assessment["vector_margin_clocks_24m576"], 15_424)
-        self.assertEqual(design_frame - historical_cost, 15_424)
-
         # Probe frame 4 completes 100 strikes after all drains in frame 3.
         # All other H03 costs stay fixed. Frame 4 has no patch commit.
         replaced = {*events, "write_queue_drain", "patch_commit"}
         fixed_clocks = sum(
             row["clocks"] for key, row in rows.items() if key not in replaced
         )
+        historical_cost = (
+            fixed_clocks + rows["write_queue_drain"]["clocks_24m576"]
+            + rows["patch_commit"]["clocks"]
+            + sum(counts[key] * rows[key]["unit_clks"] for key in events)
+        )
+        self.assertEqual(assessment["vector_margin_clocks_24m576"], 15_423)
+        self.assertEqual(design_frame - historical_cost, 15_423)
+
         application_cost = fixed_clocks + 100 * rows["note_on_application"]["unit_clks"]
         self.assertEqual(design_frame - application_cost, -1_880)
         self.assertEqual(
@@ -107,8 +113,9 @@ class Item6ContractViewTest(unittest.TestCase):
         self.assert_ratification_scope(json.loads(VIEW.read_bytes()))
 
     def test_ratified_all_frame_planning_pass_is_rejected(self):
-        view = json.loads(VIEW.read_bytes())
-        view["schedule_assessment"]["all_admissible_frames_planning_24m576"] = "PASS"
+        contract = json.loads(CONTRACT.read_bytes())
+        contract["budget_worst_case"]["totals"]["verdict_24m576"] = "PASS"
+        view = json.loads(render_view(json.dumps(contract).encode(), DECISION.read_text()))
         with self.assertRaisesRegex(AssertionError, "100 completed strikes exceed"):
             self.assert_ratification_scope(view)
 

@@ -76,14 +76,16 @@ Its top-level `rows` contains every contract row in order, and
 `python3 tools/gen_item6_view.py --check`.
 
 The view reports `ratified` for the operator's 24.576 MHz clock choice and
-the 12.288 MHz fallback planning FAIL. Its `ratification_scope` and
-`schedule_assessment` come from the Item 6 disposition in DR-0008. The
-15,424-clock margin applies to the historical 16/16/16 vector. At the
-same planning costs the admitted 100-strike frame exceeds its budget by
-1,880 clocks, so all-frame planning is FAIL and the all-input RTL deadline
-is NO_VERDICT. After this ratification merges, #264 binds the view and
+the 12.288 MHz fallback planning FAIL. `ratification_scope` records that
+ruling. The amended H03 contract supplies the rows and
+`schedule_assessment`. The historical 16/16/16 vector has a 15,423-clock
+margin at 24.576 MHz with the arbitrary-phase drain allowance. The
+100-strike application frame exceeds the planning budget by 1,880 clocks.
+All-admissible-frame planning is FAIL and the all-input RTL deadline is
+NO_VERDICT. After this ratification merges, #264 binds the view and
 coverage statement in the manifest and regenerates the grade.
-[DR-0008](../docs/decision-records/0008-core-schedule-contract.md)
+[DR-0008](../docs/decision-records/0008-core-schedule-contract.md) ·
+[DR-0015](../docs/decision-records/0015-h03-admission-budget-reconciliation.md)
 
 ## What items 9 and 10 do and do not establish
 

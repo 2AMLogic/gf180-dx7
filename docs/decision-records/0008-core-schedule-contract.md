@@ -7,11 +7,12 @@
   timing, and DR-0013 defers the physical rows.
 - **Prior disposition:** before ratification, the contract terms other than
   the clock target were in force under D00 section 0's default acceptance.
-- **Date:** 2026-09-20 (ratified 2026-11-26)
-- **Deciders:** loom-builder (agent); ratified by the operator (rjwalters)
-- **Related issues:** #25 (H03); grounds #2 epic H-series RTL (H04–H07);
-  builds on #24 (N08 freeze, DR-0007), #20 (H01), #21 (H02), #15 (N01),
-  #4 (D00)
+- **Date:** 2026-09-20 (clock ruling 2026-11-26, amended by DR-0015)
+- **Deciders:** loom-builder (agent); clock ruling by the operator (rjwalters)
+- **Related issues:** #25 (H03), #339 (DR-0015 schedule-budget amendment),
+  #264 (ratification and item 6 binding); grounds #2 epic H-series RTL
+  (H04–H07); builds on #24 (N08 freeze, DR-0007), #20 (H01), #21 (H02),
+  #15 (N01), #4 (D00)
 
 ## Context
 
@@ -33,27 +34,40 @@ average — before RTL modules are written. The measured inputs:
 ## Decision
 
 `docs/CONTRACT-CORE-v1.md` + `spec/core-contract-v1.json` are adopted as the
-normative core interface/schedule contract:
+normative core interface/schedule contract, as amended post-implementation by
+[DR-0015](0015-h03-admission-budget-reconciliation.md) (#339):
 
-1. **Schedule budget.** At 16 active voices, the recorded H03 vector has
-   16 note-ons, 16 note-offs and 16 controller events. Its 16 rows sum to
-   **17,260 of 16,384 clocks at 12.288 MHz** (105.35%, shortfall 876) and
-   **17,344 of 32,768 at 24.576 MHz** (52.93%, margin 15,424). The
-   fallback therefore fails the planning budget on the specified burst
-   alone. The margin at the design point applies only to the listed rows
-   and counts. The SPI interface also admits more expensive bursts, as the
-   review probe below demonstrates. The requirement to service every
-   admissible frame at 16 voices and 48 kHz remains open.
-2. **Clock target:** **24.576 MHz design point** (the one owner sign-off
-   item of this DR). The 12.288 MHz fallback is recorded as
-   worst-case-infeasible; reopening it requires an architecture change or an
-   explicit owner polyphony ruling — never a silent weakening (DEC-003).
-   No timing claim is made for either clock (H10 owns ss-corner closure).
+1. **Schedule budget (scoped by DR-0015).** At 16 active voices, the original
+   H03 regression vector (`16` note-ons, `16` note-offs, `16` controller
+   events) sums to **17,260 of 16,384 clocks at 12.288 MHz** (105.35%,
+   shortfall 876 under whole-period drain; **17,261** / shortfall **877**
+   under DR-0015's arbitrary-phase 85-completion bound) and **17,344 of
+   32,768 clocks at 24.576 MHz** (52.93%, margin 15,424 under whole-period
+   drain; **17,345** / margin **15,423** under the 169-completion bound). The
+   12.288 MHz fallback therefore fails the planning budget on that vector
+   alone, and an idle frame (12,332 whole-period / 12,333 arbitrary-phase
+   clocks) remains the forbidden average-case framing. The +15,424 / +15,423
+   margin at 24.576 MHz prices the historical vector. DR-0015 records a raw
+   frame with 194 occupied strikes and one CC123 (43,488 event clocks alone).
+   **All-admissible-frame planning at 24.576 MHz is FAIL**. The tight mixed
+   maximum is unresolved and the all-input RTL deadline is **NO_VERDICT**.
+   The +11,503 margin in DR-0015 assumes translation of the host note-offs
+   to RTL commands. Direct supplied-host timing has **NO_VERDICT**.
+2. **Clock target:** **24.576 MHz design point** (the scope of the operator's
+   ruling on #264 / #336). The 12.288 MHz fallback is
+   recorded as worst-case-infeasible; reopening it requires an architecture
+   change or an explicit owner polyphony ruling — never a silent weakening
+   (DEC-003). No timing claim is made for either clock (H10 owns ss-corner
+   closure; DR-0013 defers physical rows).
 3. **Interface terms** (each cites its D00 decision id in the contract):
-   events commit at 64-sample frame boundaries (DEC-014/NUM-011) through a
-   depth-8 skid FIFO continuously drained into a shadow image (depth derived
-   from the SCK ≤ f_core/4 bound, never guessed), overflow = explicit
-   rejection/backpressure (DEC-014); patch load commits atomically into a
+   a depth-8 skid FIFO continuously drains writes into a shadow image
+   (`SEC=1`) and a 168-entry event queue (`SEC=0`). DEC-014 and NUM-011
+   require application at the next 64-sample frame boundary. DEC-014
+   requires explicit rejection, clear-on-read overflow and host retry.
+   DR-0015 records compliant SPI bursts that fill the queue and set
+   `OVERFLOW` on the next write, including a rejection on a simultaneous
+   pop. It also records early application of same-frame arrivals and
+   sticky overflow across status reads. Patch load commits atomically into a
    4-entry generation ring with held notes keeping their starting patch
    (DEC-019 — with the declared >3-commits bound recorded for owner ruling);
    the DR-0007-pattern status word carries OVERRUN/QUEUE/OVERFLOW/FRESH/FRAME;
@@ -75,35 +89,27 @@ normative core interface/schedule contract:
     "design_point_hz": 24576000,
     "fallback_hz": 12288000,
     "fallback_planning_verdict": "FAIL"
-  },
-  "schedule_assessment": {
-    "historical_vector_event_counts": {
-      "note_on_application": 16,
-      "note_off_application": 16,
-      "controller_events": 16
-    },
-    "vector_margin_clocks_24m576": 15424,
-    "all_admissible_frames_planning_24m576": "FAIL",
-    "all_admissible_frames_rtl_deadline": "NO_VERDICT"
   }
 }
 ```
 
-The signoff generator copies this disposition with the 16 original H03 rows.
-Their counts and rationales describe the historical vector. The source
-contract and checker still call that vector the worst case. #339 owns their
-amendment.
+The generated signoff view pairs the DR-0008 clock ruling with the
+16 amended H03 rows and their source hash. Its schedule assessment comes
+from the amended contract, including the historical vector's margin
+under the arbitrary-phase drain allowance. The amended budget rows
+price the DR-0015 witnesses. The 16/16/16 vector remains a regression.
 
 ## Consequences and STALE rules
 
 - Any change to the contract **after H04–H07 implementation starts** needs a
-  new DR and marks the affected RTL evidence **STALE**.
+  new DR and marks the affected RTL evidence **STALE** (invoked by DR-0015
+  for the H07/H08 burst-completeness claims).
 - Drift of any pinned artifact (N08 bundle, numeric profile, H01/H02
-  evidence) fails the budget checker and marks every H03-derived budget
-  STALE (DR-0007's rules cascade).
+  evidence, H03 SPI admission probe) fails the budget checker and marks every
+  H03-derived budget STALE (DR-0007's rules cascade).
 - The `derived_estimate` unit costs are planning upper bounds: H04–H06 must
   measure them and the budget must be re-run against measured values before
-  H07 integration claims the schedule.
+  an all-admissible-frame schedule guarantee is claimed.
 - This DR makes **no** synthesis/timing/fit/fidelity/audibility claim
   (DEC-013, DEC-024); the H02 area finding stays open for owner decision.
 
@@ -111,54 +117,17 @@ amendment.
 
 ### Event admission at the design point
 
-The H03 checker reproduces the listed vector. The SPI probe below exercises
-a different workload. Frame 3 drains the entire burst and pops no events.
-Frame 4 drains no writes and processes the queued note-ons. Neither frame
-commits a patch. Removing the original event applications (4,864 clocks),
-write drains (168) and patch commit (64) from 17,344 leaves **12,248
-planning clocks** for the other H03 rows. At the H03 estimate of 224 clocks
-per completed strike, the application frame costs **34,648** for 100
-strikes (margin **−1,880**) or **49,880** for 168 (margin **−17,112**).
-Either workload gives **FAIL** for the all-admissible-frame planning
-budget at 24.576 MHz. These costs are estimates. The probe measures
-event counts and the RTL status bits.
-
-At 194 core clocks per SPI transaction, a transaction already in flight
-can complete at the start of a frame. A window of `F` clocks can contain
-`1 + floor((F − 1) / 194)` completions. That gives **169** at 24.576 MHz
-and **85** at 12.288 MHz. H03's drain row counts 168 and 84 whole periods.
-Correcting that row alone would add one clock to each listed total.
-
-The pin-driven Verilator 5.050 probe programs a sustained envelope on one
-operator, occupies all 16 voices, then sends back-to-back raw note-ons
-across the opening frame boundary. Each accepted event reaches the
-allocator with no free slot. The probe counts a completed strike at
-`F_NN_BOOK`, where the RTL records the pitch and advances the sequence
-number. Repeating the 100-write run with the silent reset patch exercises
-the distinction between dequeue and strike.
-
-| Patch | Frame 3 drains | Queue rejections | Frame 4 pops | Frame 4 completed strikes | OVERFLOW | OVERRUN |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sustained | 100 | 0 | 100 | 100 | 0 | 0 |
-| Sustained | 168 | 0 | 168 | 168 | 0 | 0 |
-| Sustained | 169 | 1 | 168 | 168 | 1 | 0 |
-| Silent reset | 100 | 0 | 100 | 0 | 0 | 0 |
-
-Run from the repository root. Each invocation exits nonzero if its row
-differs. The all-input RTL deadline has **NO_VERDICT**. A new decision
-record must reconcile the H03 contract, machine-readable rows and checker
-with the admission rules. [H03 correction #339](https://github.com/2AMLogic/gf180-dx7/issues/339)
+In the sustained 100- and 168-note-on probes, frame 3 drains the writes
+and frame 4 completes the strikes. Frame 4 has zero drains and zero
+patch commits. With the other H03 rows fixed at 12,248 clocks, the
+application-frame estimates are 34,648 clocks (margin −1,880) and
+49,880 clocks (margin −17,112). The silent-reset control pops 100
+entries and completes zero strikes. See DR-0015 for the burst,
+arbitrary-phase, carry-over and overflow cases. Reproduce all nine
+committed runs with
 
 ```sh
-mkdir -p build
-verilator --binary --timing -j 4 -Wno-fatal --timescale-override 1ns/1ps \
-  --Mdir build/h03-admission --top-module tb_event_admission \
-  rtl/dx7_core.v rtl/env_unit.v rtl/alg_router.v \
-  evidence/h03-event-admission/tb_event_admission.sv
-for burst in 100 168 169; do
-  build/h03-admission/Vtb_event_admission "+burst=$burst" || exit 1
-done
-build/h03-admission/Vtb_event_admission +burst=100 +reset_patch
+python3 evidence/h03-event-admission/run_probe.py --check
 ```
 
 ### Board integration
@@ -179,11 +148,14 @@ DAC accepts. [H08 pin evidence](../H08-PIN.md#i2s-format-contract-vs-as-built-th
 
 ### H03 inputs and checks
 
-- `docs/CONTRACT-CORE-v1.md` (§2 line-by-line budget, §3 port schedule,
-  §4 interface, §5 modules, §6 STALE rules)
-- `spec/core-contract-v1.json` (machine-readable rows/verdicts/queues)
-- `tools/h03_budget_check.py` (historical vector recomputation and hash gates)
-- `tests/test_h03_contract.py` (24 cases incl. four live negative controls)
+- `docs/CONTRACT-CORE-v1.md` (§2 reconciled budget, §3 port schedule,
+  §4 interface, §5 modules, §6 STALE rules and disposition)
+- `spec/core-contract-v1.json` (machine-readable rows, regression vectors,
+  raw-wire vs supplied-host pricing, STALE disposition)
+- `docs/decision-records/0015-h03-admission-budget-reconciliation.md` +
+  `evidence/h03-event-admission/` (SPI admission probe, Verilator 5.050)
+- `tools/h03_budget_check.py` (independent recomputation + hash and negative-control gates)
+- `tests/test_h03_contract.py` (independent arithmetic, conservation, and negative controls)
 - Measured anchors: `evidence/h01-operator-probe/` (1 clk/eval),
   `evidence/h02-storage-probe/` (38,781 flops, 2R+1W),
   `reference/release/manifest.json` (bundle `81bcc43c…`)

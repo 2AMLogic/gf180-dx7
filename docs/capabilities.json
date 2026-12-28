@@ -524,12 +524,12 @@
         "A mismatch or a surviving mutant is a bounded finding against the integrated core; stimulus, the graded set and thresholds are never retuned here"
       ],
       "id": "rtl-exact",
-      "local_state": "STALE",
+      "local_state": "NOT_RUN",
       "prereqs": [
         "rtl-core"
       ],
       "reasons": [
-        "covered bytes changed: docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md, evidence/t1-functional/report.json, rtl/dx7_core.v",
+        "recorded check reported a guarded skip and did not do all of its work (exit_code=0)",
         "prerequisite not demonstrated: rtl-core=BLOCKED"
       ],
       "required_negative_controls": [

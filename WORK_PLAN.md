@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-27T19:10:11Z (snapshot; compare against live labels)_
+_Generated: 2026-12-28T07:08:27Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,8 +24,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#3**: Epic: E3 — Curated instrument
 - **#264**: Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified *(held)*
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
-- **#348**: Remove the U02 render-kit shortcut that accepts empty WAVs as complete
-- **#350**: Enforce next-frame event commits and clear OVERFLOW on status read
 
 ## Ready
 
@@ -44,16 +42,12 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
-- **#348**: Remove the U02 render-kit shortcut that accepts empty WAVs as complete
-- **#350**: Enforce next-frame event commits and clear OVERFLOW on status read
-- **#395**: WORK_PLAN shape check rejects the current Guide renderer output
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#399**: Enforce next-frame event commits and clear OVERFLOW on status read (#350)
-- **#400**: fix: encode_bank validates feedback with the packed three-bit mask; DR-0016 re-freezes the N08 release
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -75,16 +69,12 @@ Issues carrying `loom:curated`.
 - **#103**: Pinned ORFS mapped census + H10 re-run on the DR-0012 core pin (blocked on #98 and on a >=12 GB synthesis host) *(curated)* *(held)*
 - **#151**: Track the gap to T1 (klayout-tools design-evidence-tiers.md) *(curated)*
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption *(curated)*
-- **#348**: Remove the U02 render-kit shortcut that accepts empty WAVs as complete *(curated)*
-- **#350**: Enforce next-frame event commits and clear OVERFLOW on status read *(curated)*
-- **#395**: WORK_PLAN shape check rejects the current Guide renderer output *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)* *(held)*
 - **#277**: Use one requirements file for FV pins and retire the Makefile parser *(hermit)* *(held)*
 - **#284**: Remove FV request path rewriting so klt honors the declared testbench *(hermit)* *(held)*
-- **#401**: Run the numeric-profile checker only once in the repository gate *(hermit)*
 
 ## Epics
 
@@ -97,13 +87,13 @@ Issues carrying `loom:curated`.
 |------|-------|
 | Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 6 |
+| Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 4 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 2 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 13 |
-| Architect / Hermit proposals | 4 |
+| Curated | 10 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 2 |
 <!-- guide:plan-body:end -->

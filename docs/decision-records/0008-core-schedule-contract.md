@@ -9,7 +9,7 @@
 - **Prior disposition:** before ratification, the contract terms other than
   the clock target were in force under D00 section 0's default acceptance.
 - **Date:** 2026-09-20 (clock ruling 2026-11-26, reaffirmed 2026-12-28;
-  contract amended by DR-0015 and DR-0016)
+  contract amended by DR-0015, DR-0016 and DR-0017)
 - **Deciders:** loom-builder (agent); clock ruling by the operator (rjwalters)
 - **Related issues:** #25 (H03), #339 (DR-0015 schedule-budget amendment),
   #350 (DR-0016 commit boundary and overflow), #264 (ratification and item

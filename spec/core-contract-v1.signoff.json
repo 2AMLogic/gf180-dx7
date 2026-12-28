@@ -16,7 +16,7 @@
     "all_admissible_frames_planning_24m576": "FAIL",
     "all_admissible_frames_rtl_deadline": "NO_VERDICT"
   },
-  "contract_sha256": "f1f8fc7ab3917166ce5e5120c79086c672e3350ee6966a32c3a61a41b2584c3d",
+  "contract_sha256": "118e973e3e31529f10dc5c3884c88db1db48f9c3208397a5dc2bbf34c94d32ef",
   "rows": [
     {
       "id": "op_evals",
@@ -228,7 +228,7 @@
       "consumer": "SPI write-queue drain from skid FIFO into patch shadow / event queue (1 write/clk, oldest first)",
       "unit_clks": 1,
       "unit_class": "structural",
-      "unit_basis": "one drain per clock; arbitrary-phase half-open frame [0, W) bound = 1 + floor((W - 1) / 194) at 194 core clk minimum spacing (completion at offset W belongs to [W, 2W); DR-0015)",
+      "unit_basis": "one drain per clock; arbitrary-phase half-open frame [0, W) bound = 1 + floor((W - 1) / 194) at 194 core clk minimum spacing (a completion on clock W belongs to [W, 2W); DR-0015)",
       "count_12m288": 85,
       "count_24m576": 169,
       "count_basis": "1 + floor((16384 - 1)/194) = 85 (offsets 0..16296); 1 + floor((32768 - 1)/194) = 169 (offsets 0..32592)",

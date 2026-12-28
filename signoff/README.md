@@ -73,7 +73,10 @@ The generated spec view for the pinned grader (`klayout-tools==0.8.0`) is
 Its top-level `rows` contains every contract row in order, and
 `contract_sha256` identifies the exact source bytes. Regenerate it with
 `python3 tools/gen_item6_view.py` and check its bytes with
-`python3 tools/gen_item6_view.py --check`.
+`python3 tools/gen_item6_view.py --check`. CI's `signoff-fresh` job grades a
+temporary binding with the pinned grader and requires `not_applicable`
+([DR-0017](../docs/decision-records/0017-item6-view-grader-compatible-wording.md)):
+`uvx --from "klayout-tools==0.8.0" python tools/grade_item6.py`.
 
 The view reports `ratified` for the operator's 24.576 MHz clock choice and
 the 12.288 MHz fallback planning FAIL. `ratification_scope` records that

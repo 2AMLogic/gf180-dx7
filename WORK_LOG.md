@@ -9,6 +9,26 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #405**: chore(loom): resync installed Loom to v0.20.196
+- **PR #399**: Enforce next-frame event commits and clear OVERFLOW on status read (#350)
+- **Issue #350** (closed): Enforce next-frame event commits and clear OVERFLOW on status read
+
+### 2026-12-27
+
+- **PR #403**: tools: launch N01 once in the repo gate via check_*.py discovery
+- **PR #402**: tools: align the WORK_PLAN region lint with the Loom v0.20.192 renderer
+- **PR #396**: fix(u02): verify cached render-kit output instead of trusting file presence (#348)
+- **PR #398**: refactor: share Icarus and Yosys prerequisite checks across four RTL test suites
+- **PR #397**: chore(loom): resync installed Loom to v0.20.192
+- **PR #387**: docs: refresh the roadmap to 2026-12-21
+- **PR #394**: chore(loom): resync installed Loom to v0.20.187
+- **Issue #401** (closed): Run the numeric-profile checker only once in the repository gate
+- **Issue #395** (closed): WORK_PLAN shape check rejects the current Guide renderer output
+- **Issue #348** (closed): Remove the U02 render-kit shortcut that accepts empty WAVs as complete
+- **Issue #354** (closed): Share Icarus and Yosys prerequisite checks across four RTL test suites
+
 ### 2026-12-21
 
 - **PR #384**: chore(loom): resync installed Loom to v0.20.144
@@ -169,26 +189,3 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 ### 2026-10-31
 
 - **PR #193**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-27
-
-- **PR #190**: docs: name operator as U05 maintainer of record in reuse catalog
-- **Issue #189** (closed): catalog: U05 maintainer of record is the operator (turian departed)
-- **Issue #156** (closed): Complete #141 acceptance: maintainer review and missing demo/wave qualification
-- **PR #186**: chore(deps): pin klayout-tools 0.8.0 and regenerate signoff records
-- **Issue #185** (closed): Bump klayout-tools pin 0.7.0, 7ee09483b748 → 0.8.0
-
-### 2026-10-26
-
-- **PR #183**: chore(deps): bump the github-actions group across 1 directory with 2 updates
-
-### 2026-10-23
-
-- **PR #181**: refactor: share rom_representation across the H01/H05/H06/H07 synth tools
-- **Issue #179** (closed): Share rom_representation across h01/h05/h06/h07 synth tools (4 near-identical copies)
-- **PR #180**: feat: store bulky run evidence in the artifact store behind public manifests
-- **Issue #178** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-- **PR #177**: refactor: share CheckFailure/CouldNotRun across tool scripts
-- **Issue #176** (closed): Share CheckFailure/CouldNotRun across 12 tool scripts (byte-identical copies)
-- **PR #174**: ci: pin Node to 22.23.4 (Node 20 is end-of-life)
-- **Issue #173** (closed): security: pin CI Node to 22.23.4 (node-version 20 is end-of-life)

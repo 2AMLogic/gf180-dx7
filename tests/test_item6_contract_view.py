@@ -110,7 +110,21 @@ class Item6ContractViewTest(unittest.TestCase):
         self.assertEqual(assessment["all_admissible_frames_rtl_deadline"], "NO_VERDICT")
 
     def test_committed_ratification_scope(self):
-        self.assert_ratification_scope(json.loads(VIEW.read_bytes()))
+        view = json.loads(VIEW.read_bytes())
+        self.assertEqual(view["status"], "ratified")
+        self.assert_ratification_scope(view)
+
+    def test_pre_dr0016_commit_set_rows_are_rejected(self):
+        view = json.loads(VIEW.read_bytes())
+        note_on = next(row for row in view["rows"] if row["id"] == "note_on_application")
+        self.assertEqual(note_on["count_12m288"], 85)
+        self.assertEqual(note_on["count_24m576"], 168)
+        # Retaining DR-0015's row during the merge must fail even if the
+        # decision status and contract hash are updated correctly.
+        note_on["count_12m288"] = 98
+        note_on["count_24m576"] = 194
+        with self.assertRaisesRegex(AssertionError, "contract row content differs"):
+            self.assert_matches_sources(view, DECISION.read_text())
 
     def test_ratified_all_frame_planning_pass_is_rejected(self):
         contract = json.loads(CONTRACT.read_bytes())

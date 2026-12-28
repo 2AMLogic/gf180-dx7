@@ -27,8 +27,8 @@
 //   * SPI slave, mode 0 (CPOL=0/CPHA=0), 48-bit MSB-first
 //     {F, 6'b0, SEC, A[7:0], D[31:0]}; SCK sampled on rising edges while
 //     CS_N is low (two-flop sync inside the core); a frame is accepted at
-//     the 48th rising edge; the MISO status word is loaded on the CS_N
-//     falling edge and shifts out on SCK falling edges (master samples on
+//     the 48th rising edge; the MISO status word is saved at the preceding
+//     CS_N release and advances on SCK falling edges (master samples on
 //     SCK rising edges, bit31 first; full protocol in docs/H08-PIN.md §4).
 //     Host SCK bound: <= f_ref/4 (194 clk/transaction worst case).
 //   * I2S MASTER output to an external DAC, as built and pinned here:

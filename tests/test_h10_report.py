@@ -284,6 +284,13 @@ class TestCommittedBundle(unittest.TestCase):
             self.assertNotEqual(v, "fits", (pk, reasons))
         self.assertTrue(b["synth"].get("mapped"))
 
+    def test_collector_reproduces_committed_disposition(self):
+        import h10_collect
+        with open(BUNDLE) as f:
+            committed = json.load(f)
+        self.assertEqual(h10_collect.build_bundle()["superseded_by"],
+                         committed["superseded_by"])
+
     def test_l_yosys_identity_per_run(self):
         # PR #84 judge finding: the image ships two yosys builds, so the
         # digest alone does not identify the binary. Each run must record

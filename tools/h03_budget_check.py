@@ -9,7 +9,7 @@ Fails when:
   - write_queue_drain uses whole-period floor(W / 194) = 84/168 instead of the
     arbitrary-phase half-open bound 1 + floor((W - 1) / 194) = 85/169;
   - note_on_application shrinks below the reachable occupied-polyphony raw-wire
-    witness (98 @12.288 / 194 @24.576) or restores an all-mixes PASS at
+    commit set (85 @12.288 / 168 @24.576) or restores an all-mixes PASS at
     24.576 MHz (refuted already by the 100-note-on EE witness: 17,344 - 4,864 +
     100 * 224 = 34,880 clocks, margin -2,112);
   - any budget row's clocks disagree with unit x count, any required row is
@@ -90,34 +90,27 @@ def max_completions_arbitrary_phase(window_clks, period_clks):
     return 1 + (int(window_clks) - 1) // int(period_clks)
 
 
-def derive_reachable_noteon_pops(window_clks, period_clks, evq_depth, strike_clks):
-    """Enumerate the all-note-on witness from a non-overrunning prior frame.
-    Every strike here has the same service time. Mixed traffic can keep
-    F_EVPOP active longer, as demonstrated by carry_cc123_337."""
-    w = int(window_clks)
-    p = int(period_clks)
-    qmax = min(int(evq_depth), 1 + (w - 3) // p)
-    best = (0, 0, 0, 0)
-    for q_open in range(qmax + 1):
-        d1 = max(2 if q_open == evq_depth else 0, (-w + 2) + q_open * p)
-        e_adm = 0 if d1 >= w else (1 + (w - 1 - d1) // p)
-        m = 0
-        if q_open > 0:
-            while m + 1 <= e_adm and (d1 + p * m) <= strike_clks * (q_open + m):
-                m += 1
-        elif d1 == 0 and e_adm >= 1:
-            m = 1
-            while m + 1 <= e_adm and (d1 + p * m) <= strike_clks * m:
-                m += 1
-        pops = q_open + m
-        q_close = q_open + e_adm - pops
-        if pops > best[0] or (pops == best[0] and q_open > best[1]):
-            best = (pops, q_open, e_adm, q_close)
+def derive_reachable_noteon_pops(window_clks, period_clks, evq_depth, strike_clks=None):
+    """All-note-on witness across two adjacent half-open frames.
+
+    The first frame fills the commit set. Its arrivals also consume slots in
+    the two-frame wire budget. The second frame pops only the opening entries
+    and can retain at most one queue depth of new arrivals. Strike duration
+    does not affect these commit sets (DR-0016).
+    """
+    window_clks, evq_depth = int(window_clks), int(evq_depth)
+    single = max_completions_arbitrary_phase(window_clks, period_clks)
+    pair = max_completions_arbitrary_phase(2 * window_clks, period_clks)
+    opening = min(evq_depth, single)
+    completions = min(single, pair - opening)
+    admitted = min(evq_depth, completions)
     return {
-        "pops": best[0],
-        "evq_open": best[1],
-        "evq_admitted": best[2],
-        "evq_close": best[3],
+        "pops": opening,
+        "evq_open": opening,
+        "completions": completions,
+        "evq_admitted": admitted,
+        "evq_rejected": completions - admitted,
+        "evq_close": admitted,
     }
 
 
@@ -259,7 +252,6 @@ def check_budget(spec, fails):
     ev = spec.get("event_interface", {})
     period = ev.get("min_transaction_period_clks", 194)
     evq_depth = ev.get("queue_depth_evq", 168)
-    strike_clks = ev.get("rtl_occupied_strike_clks", 26)
     if (
         "note_on_application" in by_id
         and "note_off_application" in by_id
@@ -287,8 +279,8 @@ def check_budget(spec, fails):
                 f"all-mixes PASS at 24.576 MHz is refuted by the 100-note-on "
                 f"EE witness: {ee_witness_clks} clocks (margin {ee_margin:+d})"
             )
-        w12 = derive_reachable_noteon_pops(16384, period, evq_depth, strike_clks)
-        w24 = derive_reachable_noteon_pops(32768, period, evq_depth, strike_clks)
+        w12 = derive_reachable_noteon_pops(16384, period, evq_depth)
+        w24 = derive_reachable_noteon_pops(32768, period, evq_depth)
         got12 = row_count_for(by_id["note_on_application"], "12m288")
         got24 = row_count_for(by_id["note_on_application"], "24m576")
         if got12 < w12["pops"] or got24 < w24["pops"]:
@@ -402,17 +394,41 @@ def check_workloads_and_pricing(spec, fails):
                 fails.append(f"raw_wire_witnesses.{name} mismatch")
 
         ub = raw.get("unresolved_paper_conservation_upper_bound", {})
+        # DR-0016: the commit set is the occupancy at the tick, bounded by
+        # the evq depth (168) and, from a clean prior frame, by that frame's
+        # admissions (85 at 12.288 MHz); the pre-#350 337 / 169-entry bounds
+        # assumed mid-frame replenishment and are superseded.
+        ub24 = fixed_with_commit + 169 + 168 * u_on
+        ub12 = fixed_with_commit + 85 + 85 * u_on
         if (
-            ub.get("max_queued_note_ons_24m576") != 337
-            or ub.get("clocks_24m576") != fixed_with_commit + 169 + 337 * u_on
-            or ub.get("margin_24m576") != 32768 - (fixed_with_commit + 169 + 337 * u_on)
-            or ub.get("max_queued_note_ons_12m288_clean_prior") != 169
-            or ub.get("clocks_12m288_clean_prior")
-            != fixed_with_commit + 85 + 169 * u_on
+            ub.get("max_queued_note_ons_24m576") != 168
+            or ub.get("clocks_24m576") != ub24
+            or ub.get("margin_24m576") != 32768 - ub24
+            or ub.get("max_queued_note_ons_12m288_clean_prior") != 85
+            or ub.get("clocks_12m288_clean_prior") != ub12
+            or ub.get("margin_12m288_clean_prior") != 16384 - ub12
         ):
             fails.append(
                 "raw_wire_witnesses.unresolved_paper_conservation_upper_bound mismatch"
             )
+
+        cs = raw.get("all_note_on_commit_set_witness", {})
+        full = raw.get("full_opening_queue_with_drain_and_commit", {})
+        ev = spec["event_interface"]
+        for key, window in (("12m288", 16384), ("24m576", 32768)):
+            counts = derive_reachable_noteon_pops(
+                window, ev["min_transaction_period_clks"], ev["queue_depth_evq"]
+            )
+            pops = counts.pop("pops")
+            clocks = fixed_with_commit + counts["completions"] + pops * u_on
+            margin = window - clocks
+            expected = dict(counts, pops_noteon=pops, skid_open=0, skid_close=0,
+                            clocks=clocks, margin=margin, verdict="FAIL")
+            check_fields(cs.get(key, {}), expected,
+                         f"raw_wire_witnesses.all_note_on_commit_set_witness.{key}", fails)
+            check_fields(full, {f"note_on_{key}": pops, f"clocks_{key}": clocks,
+                                f"margin_{key}": margin, f"verdict_{key}": "FAIL"},
+                         "raw_wire_witnesses.full_opening_queue_with_drain_and_commit", fails)
 
     # 3. Supplied host (src/gf180_dx7/host.py) pricing
     host = bw.get("supplied_host_pricing")
@@ -438,16 +454,19 @@ def check_workloads_and_pricing(spec, fails):
         ):
             fails.append("supplied_host_pricing.single_frame_cost_maximizing mismatch")
         cr = host.get("translated_note_off_carry_scenario", {})
-        for key, frame, drain, pops in (
-            ("12m288", 16384, 85, 91),
-            ("24m576", 32768, 169, 183),
+        for key, frame, drain in (
+            ("12m288", 16384, 85),
+            ("24m576", 32768, 169),
         ):
+            event = spec["event_interface"]
+            pops = min(event["queue_depth_evq"], frame // event["min_transaction_period_clks"] - 1)
             demand = fixed_with_commit + drain + pops * u_off
             verdict = "FAIL" if demand > frame else "PASS"
             check_fields(
                 cr,
                 {
                     f"pops_note_off_{key}": pops,
+                    f"evq_close_{key}": pops,
                     f"clocks_{key}": demand,
                     f"margin_{key}": frame - demand,
                 },
@@ -598,7 +617,7 @@ def check_probe_and_disposition(spec, pdata, fails):
         for fr in run["frames"]:
             drains = fr["drains_sec0"] + fr["drains_sec1"]
             if (
-                fr["skid_open"] + (fr["completions"] - fr["skid_rej"]) - drains
+                fr["skid_open"] + (fr["skid_pushes"] - fr["skid_rej"]) - drains
                 != fr["skid_close"]
             ):
                 fails.append(
@@ -613,6 +632,35 @@ def check_probe_and_disposition(spec, pdata, fails):
                 fails.append(
                     f"probe {run['id']} frame {fr['frame']}: EVQ conservation failed"
                 )
+            # DEC-014 commit boundary (DR-0016): the commit set is the
+            # opening occupancy plus late admissions of closing-frame wire receipts, it is
+            # spent exactly, nothing admitted later in the frame is applied
+            # in it, and the read pointer never moves without a pop
+            if fr.get("budget", -1) >= 0:
+                if fr["budget"] != fr["evq_open"] + fr["carry_admits"]:
+                    fails.append(
+                        f"probe {run['id']} frame {fr['frame']}: commit set is not the opening occupancy"
+                    )
+                if pops != fr["budget"] or fr.get("pops_early", 0) or fr.get("rp_lost", 0):
+                    fails.append(
+                        f"probe {run['id']} frame {fr['frame']}: commit-boundary invariant failed"
+                    )
+        if run.get("commit_boundary") != "PASS":
+            fails.append(f"probe {run['id']}: commit_boundary verdict is not PASS")
+        edge = run.get("edge")
+        if edge is not None and not (
+            edge["pop_frame"] == edge["wire_frame"] + 1
+            and edge["pop_off"] == (2 if edge["case"] == "on" else 1)
+            and edge["pops"] == 1
+            and edge["diff_frame"] == edge["pop_frame"]
+            and edge["diff_sample"] == 0
+        ):
+            fails.append(f"probe {run['id']}: tick_edge first-affected-sample witness mismatch")
+    controls = pdata.get("negative_controls", [])
+    if not controls or any(c.get("status") != "PASS" or c.get("exit_code") == 0
+                           or "DEC-014" not in c.get("failing_assertion", "")
+                           for c in controls):
+        fails.append("probe negative_controls must record the drain-until-empty control failing the DEC-014 assertion")
     disp = spec.get("evidence_disposition", {})
     if not frames:
         fails.append("missing exercised 24.576 MHz probe frames")
@@ -648,6 +696,9 @@ def check_probe_and_disposition(spec, pdata, fails):
             "24m576_overrun_exercised": overrun,
             "24m576_max_busy_clks_exercised": max(fr["busy_clks"] for fr in frames),
             "24m576_overflow_stage": ", ".join(stages) or "none",
+            "24m576_commit_boundary_exercised": "PASS",
+            "24m576_commit_boundary_negative_control": "PASS",
+            "24m576_probes_exercised": len(runs),
             "24m576_all_admissible_deadline": "FAIL" if overrun else "NO_VERDICT",
             "12m288_rtl_deadline_and_overflow": "NOT_RUN",
             "12m288_all_admissible_deadline": "NO_VERDICT",
@@ -659,6 +710,8 @@ def check_probe_and_disposition(spec, pdata, fails):
         pdata["verdicts"],
         {
             "exercised_cases_24m576": exercised,
+            "commit_boundary_exercised_24m576": "PASS",
+            "commit_boundary_negative_control_detected": "PASS",
             "all_admissible_frames_rtl_deadline_24m576": "FAIL"
             if overrun
             else "NO_VERDICT",
@@ -677,22 +730,30 @@ def check_probe_and_disposition(spec, pdata, fails):
 
 
 def check_mixed_witness(budget, runs, fails):
-    """Price the measured frame with its actual drains and patch commits."""
-    run_id = "carry_cc123_337"
-    frame = next(
-        (
-            fr
-            for run in runs
-            if run["id"] == run_id
-            for fr in run["frames"]
-            if fr["frame"] == 4
-        ),
-        None,
-    )
-    if frame is None:
-        fails.append("missing frame 4 of carry_cc123_337")
-        return
+    """Price the measured mixed frame with its actual drains and patch
+    commits, and tie the worst-case rows to the measured commit sets."""
     rows = {r["id"]: r for r in budget["rows"]}
+    u_on = rows["note_on_application"]["unit_clks"]
+
+    # the pure all-note-on commit set: carry_replenish_337 frame 4
+    run_id = "carry_replenish_337"
+    pure = _frame4(run_id, runs, fails)
+    if pure is not None:
+        if pure["pops_other"] != 0 or pure["pops_noteon"] != pure["strikes"]:
+            fails.append("pure commit-set frame contains non-note-on pops")
+        if (
+            row_count_for(rows["note_on_application"], "24m576") < pure["strikes"]
+            or row_count_for(rows["note_on_application"], "24m576") != 168
+        ):
+            fails.append("note_on_application count_24m576 disagrees with the 168-entry commit set")
+        if pure["budget"] != 168 or pure["pops_early"] != 0 or pure["evq_rej"] != 1:
+            fails.append("carry_replenish_337 frame 4 is not the 168-pop / 1-rejection commit-set witness")
+
+    # the mixed frame: 167 note-ons + CC123 (cheaper than 168 note-ons)
+    run_id = "carry_cc123_337"
+    frame = _frame4(run_id, runs, fails)
+    if frame is None:
+        return
     counts = {
         "note_on_application": frame["strikes"],
         "note_off_application": 0,
@@ -703,11 +764,19 @@ def check_mixed_witness(budget, runs, fails):
         or frame["pops_noteon"] != frame["strikes"]
     ):
         fails.append("mixed frame contains unpriced pops")
-    for rid, count in counts.items():
-        if rid not in rows or row_count_for(rows[rid], "24m576") != count:
-            fails.append(f"{rid} count disagrees with mixed frame 4")
+    for rid in counts:
+        if rid not in rows:
+            fails.append(f"{rid} row missing")
             return
     event_clks = sum(count * rows[rid]["unit_clks"] for rid, count in counts.items())
+    # the worst-case rows price the all-note-on commit set; the mixed frame
+    # must not cost more than that set (a controller pop is cheaper than a
+    # note-on), so the rows bound every measured mix
+    row_event_clks = sum(
+        row_count_for(rows[rid], "24m576") * rows[rid]["unit_clks"] for rid in counts
+    )
+    if event_clks > row_event_clks or row_event_clks != 168 * u_on:
+        fails.append("mixed frame priced above the all-note-on commit set (row basis)")
     drains = frame["drains_sec0"] + frame["drains_sec1"]
     counts.update(write_queue_drain=drains, patch_commit=frame["commits"])
     demand = sum(
@@ -730,6 +799,22 @@ def check_mixed_witness(budget, runs, fails):
         "raw_wire_witnesses.mixed_cc123_frame_4",
         fails,
     )
+
+
+def _frame4(run_id, runs, fails):
+    frame = next(
+        (
+            fr
+            for run in runs
+            if run["id"] == run_id
+            for fr in run["frames"]
+            if fr["frame"] == 4
+        ),
+        None,
+    )
+    if frame is None:
+        fails.append(f"missing frame 4 of {run_id}")
+    return frame
 
 
 def check_env_constant(spec, fails):
@@ -891,13 +976,13 @@ def main(argv=None):
     idle = idle_frame_clocks(spec)
     print("h03 core-contract check PASS")
     print(
-        f"  raw-wire witness with H03 reserves @12.288 MHz: {totals['clocks_12m288']}/"
+        f"  raw-wire budget with maximum drain reserve @12.288 MHz: {totals['clocks_12m288']}/"
         f"{totals['frame_clks_12m288']:.0f} clk = "
         f"{totals['utilization_12m288'] * 100:.2f}% "
         f"(margin {totals['margin_12m288']:+d}) -> {totals['verdict_12m288']}"
     )
     print(
-        f"  raw-wire witness with H03 reserves @24.576 MHz: {totals['clocks_24m576']}/"
+        f"  raw-wire budget with maximum drain reserve @24.576 MHz: {totals['clocks_24m576']}/"
         f"{totals['frame_clks_24m576']:.0f} clk = "
         f"{totals['utilization_24m576'] * 100:.2f}% "
         f"(margin {totals['margin_24m576']:+d}) -> {totals['verdict_24m576']}"
@@ -907,10 +992,16 @@ def main(argv=None):
         f"12.288 MHz {hist['clocks_12m288']} clk ({hist['margin_12m288']:+d}) -> {hist['verdict_12m288']}; "
         f"24.576 MHz {hist['clocks_24m576']} clk ({hist['margin_24m576']:+d}) -> {hist['verdict_24m576']}"
     )
-    mixed = spec["budget_worst_case"]["raw_wire_witnesses"]["mixed_cc123_frame_4"]
+    raw = spec["budget_worst_case"]["raw_wire_witnesses"]
+    witness = raw["all_note_on_commit_set_witness"]["12m288"]
+    print(f"  12.288 MHz two-frame witness: {witness['evq_open']} opening note-ons, "
+          f"{witness['completions']} new completions, {witness['clocks']} clocks "
+          f"with one reserved commit (margin {witness['margin']:+d}) -> {witness['verdict']}")
+    mixed = raw["mixed_cc123_frame_4"]
     print(
-        f"  CC123 and 194 strikes: {mixed['event_clks']} event clocks; "
-        f"tight mixed-event maximum unresolved at both clocks"
+        f"  mixed CC123 frame (167 note-ons + CC123): {mixed['event_clks']} event "
+        f"clocks, below the 168-note-on commit set ({168 * 224}); all-input WCET "
+        f"remains NO_VERDICT at both clocks"
     )
     print(
         f"  translated note-off scenario: 12.288 MHz -> {host['translated_note_off_verdict_12m288']}; "

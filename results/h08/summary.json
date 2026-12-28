@@ -1,13 +1,103 @@
 {
- "chassis_synth": {
-  "status": "STALE",
-  "stale_reason": "Issue #94 (2026-09-25): the numbers in 'meaning' are alg_router's module-local block, read by the pre-#94 parse_stat() (first 'Chip area for module' match), compared against an H07 report with the same bug (#82) -- hence the exact match. Fixed-parser replay of the committed yosys_full.log: 23,297,622.476804 um2 / 1,014,491 cells / 92,045 flops / 5,859,658.336 um2 sequential (gate (a) holds: 92,045 > 38,781). Gate (b) vs H07 is NOT_RUN: H07 report STALE until #93, and the committed H08 log is of the pre-DR-0011 core while the H07 report is of the refrozen core. evidence/h08-chassis/synth_report.json not regenerated (heavy host unreachable). See docs/H08-PIN.md A7 correction.",
-  "meaning": "Gate ran to completion 2026-09-23 as the wave-gate re-check on repo-remote-gf180-dx7 (m5.2xlarge): yosys 0.57+72 sha1 fa02d71f6 (the H07 report's own build) + pinned 7t liberty 330aa9439255e387, RTL byte-identical (git archive, file sha256 verified on the box). Full build = 138,490 mapped flops / 36,803 mapped cells / 1,158,154.592 um2 chip area, exactly the committed H07 core full build (0 flops culled, 0 cells culled, 0 overhead); strip negative control MET (mapped flops -> 0 under -DH07_STRIP_OBSERVABILITY); wrapper structural check PASS (one core instance, no procedural logic, all nine pads). The builder's on-host attempt was NOT_RUN under ~100x CPU oversubscription; that honest record is preserved in evidence/h08-chassis/NOT_RUN-note.json and superseded for the gate by the measured run in evidence/h08-chassis/synth_report.json (log sha256s recorded therein).",
-  "recheck": "python3 tools/h08_synth.py --from-logs (re-parse the committed logs); full re-run: python3 tools/h08_synth.py --liberty <sha-pinned 7t liberty>"
+ "verdicts": [
+  {
+   "name": "case:alg4-fb0",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:alg4-fb3",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:alg4-fb7",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:alg6-fb0",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:alg6-fb3",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:alg6-fb7",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:bd-coarse0",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:bd-coarse31",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:bd-detune0",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:bd-detune14",
+   "status": "NOT_RUN",
+   "detail": "omitted from --cases"
+  },
+  {
+   "name": "case:dir-base",
+   "status": "PASS",
+   "detail": "pin==flat byte-exact (72319 samples); committed golden identical"
+  },
+  {
+   "name": "inj:trunc47",
+   "status": "NOT_RUN",
+   "detail": "omitted by --skip-long-inj"
+  },
+  {
+   "name": "inj:f0",
+   "status": "NOT_RUN",
+   "detail": "omitted by --skip-long-inj"
+  },
+  {
+   "name": "inj:freshctl",
+   "status": "PASS",
+   "detail": "FRESH stays 1 (F=0-only), clears on accepted write"
+  },
+  {
+   "name": "inj:ovf",
+   "status": "PASS",
+   "detail": "EVQ rejection of an identifiable write reads OVERFLOW=1 then 0 without pad reset (qread2/3); second drop 1 then 0 (qread6/7); retry admitted and applied exactly once (evpop frame 3); coincident drop visible in the next response (qread9=1, qread10=0); pad-reset canary and FRESH re-arm retained (qread11/12); OVERRUN never"
+  },
+  {
+   "name": "control:ovf-reset-only",
+   "status": "PASS",
+   "detail": "reset-only OVERFLOW holds through the consuming read (qread3=0xd7120001): the clear-on-read assertion FAILS on the control as required"
+  },
+  {
+   "name": "inj:ovf-combined",
+   "status": "PASS",
+   "detail": "rejected write inside a write+status window: the in-window read returns the stale word (ovf=0), the drop survives that consume and reads 1 next, then 0. A prior drop reads 1 during the next write, 0 on the trailing clocks and 0 on the next poll"
+  },
+  {
+   "name": "inj:partial",
+   "status": "NOT_RUN",
+   "detail": "omitted by --skip-long-inj"
+  }
+ ],
+ "core_sha256": {
+  "rtl/dx7_core.v": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
  },
- "iverilog_elaboration": "PASS (re-verified 2026-09-23, this host): iverilog 13.0 (homebrew) elaborates the full pin set (dx7_core + env_unit + alg_router + synth_top + tb_synth_top, -g2012) at rc=0 to a valid vvp binary; only the known sized hex-constant warnings. The earlier 'codegen crash' observation (prior session record) did not reproduce.",
- "iverilog_reason": "Icarus shadow execution is not viable for the 16-case matrix in budget: measured vvp throughput - a 2688-sample (42-frame) prefix of one case was still incomplete after 25 minutes (killed; the same prefix runs in seconds under Verilator 5.052), so the full matrix under vvp would take days. Elaboration passes (see iverilog_elaboration); Verilator is the sole executing tool. A test that cannot run is never a pass.",
- "iverilog_shadow": "NOT_RUN",
+ "simulator": {
+  "tool": "verilator",
+  "version": "Verilator 5.050 2026-07-01 rev vUNKNOWN-built20261222"
+ },
  "runs": {
   "alg4-fb0": {
    "flat_samples": "72319",
@@ -22,7 +112,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg4-fb3": {
    "flat_samples": "72319",
@@ -37,7 +131,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg4-fb7": {
    "flat_samples": "72319",
@@ -52,7 +150,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb0": {
    "flat_samples": "72319",
@@ -67,7 +169,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb3": {
    "flat_samples": "72319",
@@ -82,7 +188,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "alg6-fb7": {
    "flat_samples": "72319",
@@ -97,7 +207,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-coarse0": {
    "flat_samples": "72319",
@@ -112,7 +226,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-coarse31": {
    "flat_samples": "72319",
@@ -127,7 +245,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-detune0": {
    "flat_samples": "72319",
@@ -142,7 +264,11 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "bd-detune14": {
    "flat_samples": "72319",
@@ -157,28 +283,54 @@
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted from --cases",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "dir-base": {
-   "flat_samples": "72319",
-   "pin_overflow": "0",
-   "pin_overrun": "0",
-   "pin_qread_last": "0xd7100025",
-   "pin_samples": "72319",
+   "pin_vs_flat": [
+    "identical",
+    289276
+   ],
    "pin_vs_committed_golden": [
+    "identical",
+    289276
+   ],
+   "pin_samples": "72319",
+   "flat_samples": "72319",
+   "pin_overrun": "0",
+   "pin_overflow": "0",
+   "pin_qread_last": "0xd7100025",
+   "refreshed_on_current_core": true,
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
+  },
+  "inj-trunc47": {
+   "frc_ctrl": 48,
+   "frc_trunc": 48,
+   "pin_vs_ctrl": [
     "identical",
     289276
    ],
    "pin_vs_flat": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "inj-f0": {
    "pin_vs_ctrl": [
     "identical",
     289276
-   ]
+   ],
+   "refreshed_on_current_core": false,
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   },
   "inj-freshctl": {
    "qreads_f0": [
@@ -194,18 +346,627 @@
     "0xd7100000",
     "0xd7100000",
     "0xd7100000"
-   ]
+   ],
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
+   "refreshed_on_current_core": true
   },
   "inj-ovf": {
    "qreads": [
     "0x00000000",
     "0xd7110000",
-    "0xd7160001",
     "0xd7120001",
+    "0xd7100001",
+    "0xd7100002",
+    "0xd7100003",
+    "0xd7160004",
+    "0xd7100004",
+    "0xd7100004",
+    "0xd7120004",
+    "0xd7100004",
     "0x00000000",
     "0xd7110000",
     "0xd7110000"
-   ]
+   ],
+   "ureads": [],
+   "qextended": [
+    "40 0xd7120001"
+   ],
+   "kinjects": [
+    "4"
+   ],
+   "rejected": [
+    "00 00006464 168 1",
+    "30 00000001 168 4",
+    "ff 00000000 168 4"
+   ],
+   "pops_of_retried": [
+    [
+     "00",
+     "00006464",
+     "3"
+    ]
+   ],
+   "consume_snapshots": 3,
+   "set_snapshots": 2,
+   "coincident_snapshots": 1,
+   "trace": [
+    "snap 0xd7110000 0 0 1 0 32 0 141",
+    "snap 0xd7110000 0 0 1 0 32 0 273",
+    "snap 0xd7140001 0 0 0 0 0 1 358",
+    "snap 0xd7140001 0 0 0 0 0 1 459",
+    "snap 0xd7140001 0 0 0 0 0 1 560",
+    "snap 0xd7140001 0 0 0 0 0 1 661",
+    "snap 0xd7140001 0 0 0 0 0 1 762",
+    "snap 0xd7140001 0 0 0 0 0 1 863",
+    "snap 0xd7140001 0 0 0 0 0 1 964",
+    "snap 0xd7140001 0 0 0 0 0 1 1065",
+    "snap 0xd7140001 0 0 0 0 0 1 1166",
+    "snap 0xd7140001 0 0 0 0 0 1 1267",
+    "snap 0xd7140001 0 0 0 0 0 1 1368",
+    "snap 0xd7140001 0 0 0 0 0 1 1469",
+    "snap 0xd7140001 0 0 0 0 0 1 1570",
+    "snap 0xd7140001 0 0 0 0 0 1 1671",
+    "snap 0xd7140001 0 0 0 0 0 1 1772",
+    "snap 0xd7140001 0 0 0 0 0 1 1873",
+    "snap 0xd7140001 0 0 0 0 0 1 1974",
+    "snap 0xd7140001 0 0 0 0 0 1 2075",
+    "snap 0xd7140001 0 0 0 0 0 1 2176",
+    "snap 0xd7140001 0 0 0 0 0 1 2277",
+    "snap 0xd7140001 0 0 0 0 0 1 2378",
+    "snap 0xd7140001 0 0 0 0 0 1 2479",
+    "snap 0xd7140001 0 0 0 0 0 1 2580",
+    "snap 0xd7140001 0 0 0 0 0 1 2681",
+    "snap 0xd7140001 0 0 0 0 0 1 2782",
+    "snap 0xd7140001 0 0 0 0 0 1 2883",
+    "snap 0xd7140001 0 0 0 0 0 1 2984",
+    "snap 0xd7140001 0 0 0 0 0 1 3085",
+    "snap 0xd7140001 0 0 0 0 0 1 3186",
+    "snap 0xd7140001 0 0 0 0 0 1 3287",
+    "snap 0xd7140001 0 0 0 0 0 1 3388",
+    "snap 0xd7140001 0 0 0 0 0 1 3489",
+    "snap 0xd7140001 0 0 0 0 0 1 3590",
+    "snap 0xd7140001 0 0 0 0 0 1 3691",
+    "snap 0xd7140001 0 0 0 0 0 1 3792",
+    "snap 0xd7140001 0 0 0 0 0 1 3893",
+    "snap 0xd7140001 0 0 0 0 0 1 3994",
+    "snap 0xd7140001 0 0 0 0 0 1 4095",
+    "snap 0xd7140001 0 0 0 0 0 1 4196",
+    "snap 0xd7140001 0 0 0 0 0 1 4297",
+    "snap 0xd7140001 0 0 0 0 0 1 4398",
+    "snap 0xd7140001 0 0 0 0 0 1 4499",
+    "snap 0xd7140001 0 0 0 0 0 1 4600",
+    "snap 0xd7140001 0 0 0 0 0 1 4701",
+    "snap 0xd7140001 0 0 0 0 0 1 4802",
+    "snap 0xd7140001 0 0 0 0 0 1 4903",
+    "snap 0xd7140001 0 0 0 0 0 1 5004",
+    "snap 0xd7140001 0 0 0 0 0 1 5105",
+    "snap 0xd7140001 0 0 0 0 0 1 5206",
+    "snap 0xd7140001 0 0 0 0 0 1 5307",
+    "snap 0xd7140001 0 0 0 0 0 1 5408",
+    "snap 0xd7140001 0 0 0 0 0 1 5509",
+    "snap 0xd7140001 0 0 0 0 0 1 5610",
+    "snap 0xd7140001 0 0 0 0 0 1 5711",
+    "snap 0xd7140001 0 0 0 0 0 1 5812",
+    "snap 0xd7140001 0 0 0 0 0 1 5913",
+    "snap 0xd7140001 0 0 0 0 0 1 6014",
+    "snap 0xd7140001 0 0 0 0 0 1 6115",
+    "snap 0xd7140001 0 0 0 0 0 1 6216",
+    "snap 0xd7140001 0 0 0 0 0 1 6317",
+    "snap 0xd7140001 0 0 0 0 0 1 6418",
+    "snap 0xd7140001 0 0 0 0 0 1 6519",
+    "snap 0xd7140001 0 0 0 0 0 1 6620",
+    "snap 0xd7140001 0 0 0 0 0 1 6721",
+    "snap 0xd7140001 0 0 0 0 0 1 6822",
+    "snap 0xd7140001 0 0 0 0 0 1 6923",
+    "snap 0xd7140001 0 0 0 0 0 1 7024",
+    "snap 0xd7140001 0 0 0 0 0 1 7125",
+    "snap 0xd7140001 0 0 0 0 0 1 7226",
+    "snap 0xd7140001 0 0 0 0 0 1 7327",
+    "snap 0xd7140001 0 0 0 0 0 1 7428",
+    "snap 0xd7140001 0 0 0 0 0 1 7529",
+    "snap 0xd7140001 0 0 0 0 0 1 7630",
+    "snap 0xd7140001 0 0 0 0 0 1 7731",
+    "snap 0xd7140001 0 0 0 0 0 1 7832",
+    "snap 0xd7140001 0 0 0 0 0 1 7933",
+    "snap 0xd7140001 0 0 0 0 0 1 8034",
+    "snap 0xd7140001 0 0 0 0 0 1 8135",
+    "snap 0xd7140001 0 0 0 0 0 1 8236",
+    "snap 0xd7140001 0 0 0 0 0 1 8337",
+    "snap 0xd7140001 0 0 0 0 0 1 8438",
+    "snap 0xd7140001 0 0 0 0 0 1 8539",
+    "snap 0xd7140001 0 0 0 0 0 1 8640",
+    "snap 0xd7140001 0 0 0 0 0 1 8741",
+    "snap 0xd7140001 0 0 0 0 0 1 8842",
+    "snap 0xd7140001 0 0 0 0 0 1 8943",
+    "snap 0xd7140001 0 0 0 0 0 1 9044",
+    "snap 0xd7140001 0 0 0 0 0 1 9145",
+    "snap 0xd7140001 0 0 0 0 0 1 9246",
+    "snap 0xd7140001 0 0 0 0 0 1 9347",
+    "snap 0xd7140001 0 0 0 0 0 1 9448",
+    "snap 0xd7140001 0 0 0 0 0 1 9549",
+    "snap 0xd7140001 0 0 0 0 0 1 9650",
+    "snap 0xd7140001 0 0 0 0 0 1 9751",
+    "snap 0xd7140001 0 0 0 0 0 1 9852",
+    "snap 0xd7140001 0 0 0 0 0 1 9953",
+    "snap 0xd7140001 0 0 0 0 0 1 10054",
+    "snap 0xd7140001 0 0 0 0 0 1 10155",
+    "snap 0xd7140001 0 0 0 0 0 1 10256",
+    "snap 0xd7140001 0 0 0 0 0 1 10357",
+    "snap 0xd7140001 0 0 0 0 0 1 10458",
+    "snap 0xd7140001 0 0 0 0 0 1 10559",
+    "snap 0xd7140001 0 0 0 0 0 1 10660",
+    "snap 0xd7140001 0 0 0 0 0 1 10761",
+    "snap 0xd7140001 0 0 0 0 0 1 10862",
+    "snap 0xd7140001 0 0 0 0 0 1 10963",
+    "snap 0xd7140001 0 0 0 0 0 1 11064",
+    "snap 0xd7140001 0 0 0 0 0 1 11165",
+    "snap 0xd7140001 0 0 0 0 0 1 11266",
+    "snap 0xd7140001 0 0 0 0 0 1 11367",
+    "snap 0xd7140001 0 0 0 0 0 1 11468",
+    "snap 0xd7140001 0 0 0 0 0 1 11569",
+    "snap 0xd7140001 0 0 0 0 0 1 11670",
+    "snap 0xd7140001 0 0 0 0 0 1 11771",
+    "snap 0xd7140001 0 0 0 0 0 1 11872",
+    "snap 0xd7140001 0 0 0 0 0 1 11973",
+    "snap 0xd7140001 0 0 0 0 0 1 12074",
+    "snap 0xd7140001 0 0 0 0 0 1 12175",
+    "snap 0xd7140001 0 0 0 0 0 1 12276",
+    "snap 0xd7140001 0 0 0 0 0 1 12377",
+    "snap 0xd7140001 0 0 0 0 0 1 12478",
+    "snap 0xd7140001 0 0 0 0 0 1 12579",
+    "snap 0xd7140001 0 0 0 0 0 1 12680",
+    "snap 0xd7140001 0 0 0 0 0 1 12781",
+    "snap 0xd7140001 0 0 0 0 0 1 12882",
+    "snap 0xd7140001 0 0 0 0 0 1 12983",
+    "snap 0xd7140001 0 0 0 0 0 1 13084",
+    "snap 0xd7140001 0 0 0 0 0 1 13185",
+    "snap 0xd7140001 0 0 0 0 0 1 13286",
+    "snap 0xd7140001 0 0 0 0 0 1 13387",
+    "snap 0xd7140001 0 0 0 0 0 1 13488",
+    "snap 0xd7140001 0 0 0 0 0 1 13589",
+    "snap 0xd7140001 0 0 0 0 0 1 13690",
+    "snap 0xd7140001 0 0 0 0 0 1 13791",
+    "snap 0xd7140001 0 0 0 0 0 1 13892",
+    "snap 0xd7140001 0 0 0 0 0 1 13993",
+    "snap 0xd7140001 0 0 0 0 0 1 14094",
+    "snap 0xd7140001 0 0 0 0 0 1 14195",
+    "snap 0xd7140001 0 0 0 0 0 1 14296",
+    "snap 0xd7140001 0 0 0 0 0 1 14397",
+    "snap 0xd7140001 0 0 0 0 0 1 14498",
+    "snap 0xd7140001 0 0 0 0 0 1 14599",
+    "snap 0xd7140001 0 0 0 0 0 1 14700",
+    "snap 0xd7140001 0 0 0 0 0 1 14801",
+    "snap 0xd7140001 0 0 0 0 0 1 14902",
+    "snap 0xd7140001 0 0 0 0 0 1 15003",
+    "snap 0xd7140001 0 0 0 0 0 1 15104",
+    "snap 0xd7140001 0 0 0 0 0 1 15205",
+    "snap 0xd7140001 0 0 0 0 0 1 15306",
+    "snap 0xd7140001 0 0 0 0 0 1 15407",
+    "snap 0xd7140001 0 0 0 0 0 1 15508",
+    "snap 0xd7140001 0 0 0 0 0 1 15609",
+    "snap 0xd7140001 0 0 0 0 0 1 15710",
+    "snap 0xd7140001 0 0 0 0 0 1 15811",
+    "snap 0xd7140001 0 0 0 0 0 1 15912",
+    "snap 0xd7140001 0 0 0 0 0 1 16013",
+    "snap 0xd7140001 0 0 0 0 0 1 16114",
+    "snap 0xd7140001 0 0 0 0 0 1 16215",
+    "snap 0xd7140001 0 0 0 0 0 1 16316",
+    "snap 0xd7140001 0 0 0 0 0 1 16417",
+    "snap 0xd7140001 0 0 0 0 0 1 16518",
+    "snap 0xd7140001 0 0 0 0 0 1 16619",
+    "snap 0xd7140001 0 0 0 0 0 1 16720",
+    "snap 0xd7140001 0 0 0 0 0 1 16821",
+    "snap 0xd7140001 0 0 0 0 0 1 16922",
+    "snap 0xd7140001 0 0 0 0 0 1 17023",
+    "snap 0xd7140001 0 0 0 0 0 1 17124",
+    "snap 0xd7140001 0 0 0 0 0 1 17225",
+    "snap 0xd7160001 0 1 0 1 0 1 17326",
+    "ovfrej 00 00006464 168 1",
+    "snap 0xd7120001 1 1 0 0 47 1 17520",
+    "snap 0xd7120001 1 1 0 0 32 1 17654",
+    "qextended 40 0xd7120001",
+    "snap 0xd7120001 1 1 0 0 40 1 17818",
+    "snap 0xd7100001 1 0 1 0 32 1 17950",
+    "snap 0xd7100001 0 0 1 0 32 1 18082",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "evpop 10 00000001 2",
+    "snap 0xd7100002 0 0 0 0 0 2 455",
+    "evpop 00 00006464 3",
+    "snap 0xd7100003 0 0 1 0 32 3 389",
+    "snap 0xd7100003 0 0 1 0 32 3 521",
+    "snap 0xd7140004 0 0 0 0 0 4 358",
+    "snap 0xd7140004 0 0 0 0 0 4 459",
+    "snap 0xd7140004 0 0 0 0 0 4 560",
+    "snap 0xd7140004 0 0 0 0 0 4 661",
+    "snap 0xd7140004 0 0 0 0 0 4 762",
+    "snap 0xd7140004 0 0 0 0 0 4 863",
+    "snap 0xd7140004 0 0 0 0 0 4 964",
+    "snap 0xd7140004 0 0 0 0 0 4 1065",
+    "snap 0xd7140004 0 0 0 0 0 4 1166",
+    "snap 0xd7140004 0 0 0 0 0 4 1267",
+    "snap 0xd7140004 0 0 0 0 0 4 1368",
+    "snap 0xd7140004 0 0 0 0 0 4 1469",
+    "snap 0xd7140004 0 0 0 0 0 4 1570",
+    "snap 0xd7140004 0 0 0 0 0 4 1671",
+    "snap 0xd7140004 0 0 0 0 0 4 1772",
+    "snap 0xd7140004 0 0 0 0 0 4 1873",
+    "snap 0xd7140004 0 0 0 0 0 4 1974",
+    "snap 0xd7140004 0 0 0 0 0 4 2075",
+    "snap 0xd7140004 0 0 0 0 0 4 2176",
+    "snap 0xd7140004 0 0 0 0 0 4 2277",
+    "snap 0xd7140004 0 0 0 0 0 4 2378",
+    "snap 0xd7140004 0 0 0 0 0 4 2479",
+    "snap 0xd7140004 0 0 0 0 0 4 2580",
+    "snap 0xd7140004 0 0 0 0 0 4 2681",
+    "snap 0xd7140004 0 0 0 0 0 4 2782",
+    "snap 0xd7140004 0 0 0 0 0 4 2883",
+    "snap 0xd7140004 0 0 0 0 0 4 2984",
+    "snap 0xd7140004 0 0 0 0 0 4 3085",
+    "snap 0xd7140004 0 0 0 0 0 4 3186",
+    "snap 0xd7140004 0 0 0 0 0 4 3287",
+    "snap 0xd7140004 0 0 0 0 0 4 3388",
+    "snap 0xd7140004 0 0 0 0 0 4 3489",
+    "snap 0xd7140004 0 0 0 0 0 4 3590",
+    "snap 0xd7140004 0 0 0 0 0 4 3691",
+    "snap 0xd7140004 0 0 0 0 0 4 3792",
+    "snap 0xd7140004 0 0 0 0 0 4 3893",
+    "snap 0xd7140004 0 0 0 0 0 4 3994",
+    "snap 0xd7140004 0 0 0 0 0 4 4095",
+    "snap 0xd7140004 0 0 0 0 0 4 4196",
+    "snap 0xd7140004 0 0 0 0 0 4 4297",
+    "snap 0xd7140004 0 0 0 0 0 4 4398",
+    "snap 0xd7140004 0 0 0 0 0 4 4499",
+    "snap 0xd7140004 0 0 0 0 0 4 4600",
+    "snap 0xd7140004 0 0 0 0 0 4 4701",
+    "snap 0xd7140004 0 0 0 0 0 4 4802",
+    "snap 0xd7140004 0 0 0 0 0 4 4903",
+    "snap 0xd7140004 0 0 0 0 0 4 5004",
+    "snap 0xd7140004 0 0 0 0 0 4 5105",
+    "snap 0xd7140004 0 0 0 0 0 4 5206",
+    "snap 0xd7140004 0 0 0 0 0 4 5307",
+    "snap 0xd7140004 0 0 0 0 0 4 5408",
+    "snap 0xd7140004 0 0 0 0 0 4 5509",
+    "snap 0xd7140004 0 0 0 0 0 4 5610",
+    "snap 0xd7140004 0 0 0 0 0 4 5711",
+    "snap 0xd7140004 0 0 0 0 0 4 5812",
+    "snap 0xd7140004 0 0 0 0 0 4 5913",
+    "snap 0xd7140004 0 0 0 0 0 4 6014",
+    "snap 0xd7140004 0 0 0 0 0 4 6115",
+    "snap 0xd7140004 0 0 0 0 0 4 6216",
+    "snap 0xd7140004 0 0 0 0 0 4 6317",
+    "snap 0xd7140004 0 0 0 0 0 4 6418",
+    "snap 0xd7140004 0 0 0 0 0 4 6519",
+    "snap 0xd7140004 0 0 0 0 0 4 6620",
+    "snap 0xd7140004 0 0 0 0 0 4 6721",
+    "snap 0xd7140004 0 0 0 0 0 4 6822",
+    "snap 0xd7140004 0 0 0 0 0 4 6923",
+    "snap 0xd7140004 0 0 0 0 0 4 7024",
+    "snap 0xd7140004 0 0 0 0 0 4 7125",
+    "snap 0xd7140004 0 0 0 0 0 4 7226",
+    "snap 0xd7140004 0 0 0 0 0 4 7327",
+    "snap 0xd7140004 0 0 0 0 0 4 7428",
+    "snap 0xd7140004 0 0 0 0 0 4 7529",
+    "snap 0xd7140004 0 0 0 0 0 4 7630",
+    "snap 0xd7140004 0 0 0 0 0 4 7731",
+    "snap 0xd7140004 0 0 0 0 0 4 7832",
+    "snap 0xd7140004 0 0 0 0 0 4 7933",
+    "snap 0xd7140004 0 0 0 0 0 4 8034",
+    "snap 0xd7140004 0 0 0 0 0 4 8135",
+    "snap 0xd7140004 0 0 0 0 0 4 8236",
+    "snap 0xd7140004 0 0 0 0 0 4 8337",
+    "snap 0xd7140004 0 0 0 0 0 4 8438",
+    "snap 0xd7140004 0 0 0 0 0 4 8539",
+    "snap 0xd7140004 0 0 0 0 0 4 8640",
+    "snap 0xd7140004 0 0 0 0 0 4 8741",
+    "snap 0xd7140004 0 0 0 0 0 4 8842",
+    "snap 0xd7140004 0 0 0 0 0 4 8943",
+    "snap 0xd7140004 0 0 0 0 0 4 9044",
+    "snap 0xd7140004 0 0 0 0 0 4 9145",
+    "snap 0xd7140004 0 0 0 0 0 4 9246",
+    "snap 0xd7140004 0 0 0 0 0 4 9347",
+    "snap 0xd7140004 0 0 0 0 0 4 9448",
+    "snap 0xd7140004 0 0 0 0 0 4 9549",
+    "snap 0xd7140004 0 0 0 0 0 4 9650",
+    "snap 0xd7140004 0 0 0 0 0 4 9751",
+    "snap 0xd7140004 0 0 0 0 0 4 9852",
+    "snap 0xd7140004 0 0 0 0 0 4 9953",
+    "snap 0xd7140004 0 0 0 0 0 4 10054",
+    "snap 0xd7140004 0 0 0 0 0 4 10155",
+    "snap 0xd7140004 0 0 0 0 0 4 10256",
+    "snap 0xd7140004 0 0 0 0 0 4 10357",
+    "snap 0xd7140004 0 0 0 0 0 4 10458",
+    "snap 0xd7140004 0 0 0 0 0 4 10559",
+    "snap 0xd7140004 0 0 0 0 0 4 10660",
+    "snap 0xd7140004 0 0 0 0 0 4 10761",
+    "snap 0xd7140004 0 0 0 0 0 4 10862",
+    "snap 0xd7140004 0 0 0 0 0 4 10963",
+    "snap 0xd7140004 0 0 0 0 0 4 11064",
+    "snap 0xd7140004 0 0 0 0 0 4 11165",
+    "snap 0xd7140004 0 0 0 0 0 4 11266",
+    "snap 0xd7140004 0 0 0 0 0 4 11367",
+    "snap 0xd7140004 0 0 0 0 0 4 11468",
+    "snap 0xd7140004 0 0 0 0 0 4 11569",
+    "snap 0xd7140004 0 0 0 0 0 4 11670",
+    "snap 0xd7140004 0 0 0 0 0 4 11771",
+    "snap 0xd7140004 0 0 0 0 0 4 11872",
+    "snap 0xd7140004 0 0 0 0 0 4 11973",
+    "snap 0xd7140004 0 0 0 0 0 4 12074",
+    "snap 0xd7140004 0 0 0 0 0 4 12175",
+    "snap 0xd7140004 0 0 0 0 0 4 12276",
+    "snap 0xd7140004 0 0 0 0 0 4 12377",
+    "snap 0xd7140004 0 0 0 0 0 4 12478",
+    "snap 0xd7140004 0 0 0 0 0 4 12579",
+    "snap 0xd7140004 0 0 0 0 0 4 12680",
+    "snap 0xd7140004 0 0 0 0 0 4 12781",
+    "snap 0xd7140004 0 0 0 0 0 4 12882",
+    "snap 0xd7140004 0 0 0 0 0 4 12983",
+    "snap 0xd7140004 0 0 0 0 0 4 13084",
+    "snap 0xd7140004 0 0 0 0 0 4 13185",
+    "snap 0xd7140004 0 0 0 0 0 4 13286",
+    "snap 0xd7140004 0 0 0 0 0 4 13387",
+    "snap 0xd7140004 0 0 0 0 0 4 13488",
+    "snap 0xd7140004 0 0 0 0 0 4 13589",
+    "snap 0xd7140004 0 0 0 0 0 4 13690",
+    "snap 0xd7140004 0 0 0 0 0 4 13791",
+    "snap 0xd7140004 0 0 0 0 0 4 13892",
+    "snap 0xd7140004 0 0 0 0 0 4 13993",
+    "snap 0xd7140004 0 0 0 0 0 4 14094",
+    "snap 0xd7140004 0 0 0 0 0 4 14195",
+    "snap 0xd7140004 0 0 0 0 0 4 14296",
+    "snap 0xd7140004 0 0 0 0 0 4 14397",
+    "snap 0xd7140004 0 0 0 0 0 4 14498",
+    "snap 0xd7140004 0 0 0 0 0 4 14599",
+    "snap 0xd7140004 0 0 0 0 0 4 14700",
+    "snap 0xd7140004 0 0 0 0 0 4 14801",
+    "snap 0xd7140004 0 0 0 0 0 4 14902",
+    "snap 0xd7140004 0 0 0 0 0 4 15003",
+    "snap 0xd7140004 0 0 0 0 0 4 15104",
+    "snap 0xd7140004 0 0 0 0 0 4 15205",
+    "snap 0xd7140004 0 0 0 0 0 4 15306",
+    "snap 0xd7140004 0 0 0 0 0 4 15407",
+    "snap 0xd7140004 0 0 0 0 0 4 15508",
+    "snap 0xd7140004 0 0 0 0 0 4 15609",
+    "snap 0xd7140004 0 0 0 0 0 4 15710",
+    "snap 0xd7140004 0 0 0 0 0 4 15811",
+    "snap 0xd7140004 0 0 0 0 0 4 15912",
+    "snap 0xd7140004 0 0 0 0 0 4 16013",
+    "snap 0xd7140004 0 0 0 0 0 4 16114",
+    "snap 0xd7140004 0 0 0 0 0 4 16215",
+    "snap 0xd7140004 0 0 0 0 0 4 16316",
+    "snap 0xd7140004 0 0 0 0 0 4 16417",
+    "snap 0xd7140004 0 0 0 0 0 4 16518",
+    "snap 0xd7140004 0 0 0 0 0 4 16619",
+    "snap 0xd7140004 0 0 0 0 0 4 16720",
+    "snap 0xd7140004 0 0 0 0 0 4 16821",
+    "snap 0xd7140004 0 0 0 0 0 4 16922",
+    "snap 0xd7140004 0 0 0 0 0 4 17023",
+    "snap 0xd7140004 0 0 0 0 0 4 17124",
+    "snap 0xd7140004 0 0 0 0 0 4 17225",
+    "snap 0xd7160004 0 1 0 1 0 4 17326",
+    "ovfrej 30 00000001 168 4",
+    "snap 0xd7100004 1 0 1 0 32 4 17458",
+    "snap 0xd7100004 0 0 1 0 32 4 17590",
+    "kinject 4",
+    "snap 0xd7120004 0 1 1 1 32 4 32389",
+    "ovfrej ff 00000000 168 4",
+    "snap 0xd7100004 1 0 1 0 32 4 32521",
+    "snap 0xd7110000 0 0 1 0 32 0 141",
+    "snap 0xd7110000 0 0 1 0 32 0 273"
+   ],
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
+   "refreshed_on_current_core": true
+  },
+  "control-ovf-reset-only": {
+   "qreads": [
+    "0x00000000",
+    "0xd7110000",
+    "0xd7120001",
+    "0xd7120001",
+    "0xd7120002",
+    "0xd7120003",
+    "0xd7160004",
+    "0xd7120004",
+    "0xd7120004",
+    "0xd7120004",
+    "0xd7120004",
+    "0x00000000",
+    "0xd7110000",
+    "0xd7110000"
+   ],
+   "detail": "reset-only OVERFLOW holds through the consuming read (qread3=0xd7120001): the clear-on-read assertion FAILS on the control as required",
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
+   "refreshed_on_current_core": true
+  },
+  "inj-ovf-combined": {
+   "qreads": [
+    "0x00000000",
+    "0xd7110000",
+    "0xd7120001",
+    "0xd7100001",
+    "0xd7100001",
+    "0xd7100001"
+   ],
+   "ureads": [
+    "0xd7140001",
+    "0xd7160001"
+   ],
+   "rejected": [
+    "00 00006465 168 1",
+    "00 00006466 168 1"
+   ],
+   "uacks": [
+    "0x00000000",
+    "0x00000000"
+   ],
+   "held_consume_snapshots": 1,
+   "core_sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
+   "refreshed_on_current_core": true
   },
   "inj-partial": {
    "pin_vs_flat": [
@@ -215,101 +976,20 @@
    "pin_vs_full": [
     "diff",
     10048
-   ]
-  },
-  "inj-trunc47": {
-   "frc_ctrl": 48,
-   "frc_trunc": 48,
-   "pin_vs_ctrl": [
-    "identical",
-    289276
    ],
-   "pin_vs_flat": [
-    "identical",
-    289276
-   ]
+   "refreshed_on_current_core": false,
+   "note": "omitted by --skip-long-inj",
+   "core_sha256": "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917",
+   "source_commit": "ec4c406ade89318597a0a13fad076f802d307898"
   }
  },
- "verdicts": [
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:dir-base",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg4-fb0",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg4-fb3",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg4-fb7",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg6-fb0",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg6-fb3",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:alg6-fb7",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:bd-coarse0",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:bd-coarse31",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:bd-detune0",
-   "status": "PASS"
-  },
-  {
-   "detail": "pin==flat byte-exact (72319 samples); committed golden identical",
-   "name": "case:bd-detune14",
-   "status": "PASS"
-  },
-  {
-   "detail": "47-bit frame latches nothing: stream==control==flat, latches 48==48",
-   "name": "inj:trunc47",
-   "status": "PASS"
-  },
-  {
-   "detail": "F=0 frame is a no-op (stream==control)",
-   "name": "inj:f0",
-   "status": "PASS"
-  },
-  {
-   "detail": "FRESH stays 1 (F=0-only), clears on accepted write",
-   "name": "inj:freshctl",
-   "status": "PASS"
-  },
-  {
-   "detail": "EVQ overfill sets sticky OVERFLOW (qread2/3=1); pad reset clears (qread4+), FRESH restored; OVERRUN never (forensic 0)",
-   "name": "inj:ovf",
-   "status": "PASS"
-  },
-  {
-   "detail": "partial image observable (diff@10048) and pin==flat",
-   "name": "inj:partial",
-   "status": "PASS"
-  }
- ]
+ "chassis_synth": {
+  "status": "STALE",
+  "stale_reason": "Issue #94 (2026-09-25): the numbers in 'meaning' are alg_router's module-local block, read by the pre-#94 parse_stat() (first 'Chip area for module' match), compared against an H07 report with the same bug (#82) -- hence the exact match. Fixed-parser replay of the committed yosys_full.log: 23,297,622.476804 um2 / 1,014,491 cells / 92,045 flops / 5,859,658.336 um2 sequential (gate (a) holds: 92,045 > 38,781). Gate (b) vs H07 is NOT_RUN: H07 report STALE until #93, and the committed H08 log is of the pre-DR-0011 core while the H07 report is of the refrozen core. evidence/h08-chassis/synth_report.json not regenerated (heavy host unreachable). See docs/H08-PIN.md A7 correction.",
+  "meaning": "Gate ran to completion 2026-09-23 as the wave-gate re-check on repo-remote-gf180-dx7 (m5.2xlarge): yosys 0.57+72 sha1 fa02d71f6 (the H07 report's own build) + pinned 7t liberty 330aa9439255e387, RTL byte-identical (git archive, file sha256 verified on the box). Full build = 138,490 mapped flops / 36,803 mapped cells / 1,158,154.592 um2 chip area, exactly the committed H07 core full build (0 flops culled, 0 cells culled, 0 overhead); strip negative control MET (mapped flops -> 0 under -DH07_STRIP_OBSERVABILITY); wrapper structural check PASS (one core instance, no procedural logic, all nine pads). The builder's on-host attempt was NOT_RUN under ~100x CPU oversubscription; that honest record is preserved in evidence/h08-chassis/NOT_RUN-note.json and superseded for the gate by the measured run in evidence/h08-chassis/synth_report.json (log sha256s recorded therein).",
+  "recheck": "python3 tools/h08_synth.py --from-logs (re-parse the committed logs); full re-run: python3 tools/h08_synth.py --liberty <sha-pinned 7t liberty>"
+ },
+ "iverilog_elaboration": "PASS (re-verified 2026-09-23, this host): iverilog 13.0 (homebrew) elaborates the full pin set (dx7_core + env_unit + alg_router + synth_top + tb_synth_top, -g2012) at rc=0 to a valid vvp binary; only the known sized hex-constant warnings. The earlier 'codegen crash' observation (prior session record) did not reproduce.",
+ "iverilog_shadow": "NOT_RUN",
+ "iverilog_reason": "This runner uses Verilator for the matrix. The full Icarus matrix exceeds the playback budget. The focused four-state status, retry and phase regressions run in tests/test_spi_mode0.py."
 }

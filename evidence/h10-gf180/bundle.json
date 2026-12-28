@@ -198,7 +198,7 @@
  },
  "rtl_worktree_at_collect": {
   "rtl/alg_router.v": "dda373aa918c0d6b5248b27902b8a127143daea28e69b7b63739779a7b2c467d",
-  "rtl/dx7_core.v": "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+  "rtl/dx7_core.v": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
   "rtl/env_unit.v": "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28"
  },
  "stages": {
@@ -243,11 +243,11 @@
   }
  },
  "superseded_by": {
-  "core_pin_current": "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+  "core_pin_current": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
   "core_pin_measured": "34f93d2d391412fc8d8495653c1a00f2860beabf9d6fb0deaffccdbd53159f58",
   "decision_record": "docs/decision-records/0012-exp-term-width-core-refreeze.md",
   "issue": 98,
-  "reason": "Every run in this bundle synthesised the DR-0011 core, whose out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole `exp_hsum` adder undef, so the pinned flow deleted the exp() datapath (0 mapped flops for `exp_y` .. `exp_pt_q`). Every area, instance count and utilisation figure here is a LOWER BOUND for the current frozen core, not its size. The direction of the non-fit verdicts cannot reverse by adding logic, so no conclusion here is withdrawn -- but no number may be cited as the refrozen core's size until these runs are redone on the current pin.",
+  "reason": "Every run in this bundle synthesised the DR-0011 core, whose out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole `exp_hsum` adder undef, so the pinned flow deleted the exp() datapath (0 mapped flops for `exp_y` .. `exp_pt_q`). Every area, instance count and utilisation figure here is a LOWER BOUND for the current frozen core, not its size. The direction of the non-fit verdicts cannot reverse by adding logic, so no conclusion here is withdrawn -- but no number may be cited as the refrozen core's size until these runs are redone on the current pin. H10 is NOT_RUN on the DR-0016 core (issue #350), which implements the DEC-014 commit set and clear-on-read OVERFLOW.",
   "status": "STALE"
  },
  "synth": {

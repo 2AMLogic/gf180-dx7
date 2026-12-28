@@ -85,7 +85,8 @@ All-admissible-frame planning is FAIL and the all-input RTL deadline is
 NO_VERDICT. After this ratification merges, #264 binds the view and
 coverage statement in the manifest and regenerates the grade.
 [DR-0008](../docs/decision-records/0008-core-schedule-contract.md) ·
-[DR-0015](../docs/decision-records/0015-h03-admission-budget-reconciliation.md)
+[DR-0015](../docs/decision-records/0015-h03-admission-budget-reconciliation.md) ·
+[DR-0016](../docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md)
 
 ## What items 9 and 10 do and do not establish
 

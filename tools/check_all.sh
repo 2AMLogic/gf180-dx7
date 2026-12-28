@@ -4,6 +4,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# DEXED_ROOT is resolved before discovery (issue #401): the loop below
+# launches N01, whose citation checks read it. "${VAR:-default}" keeps a
+# nonempty override and maps an exported empty value onto the default tree
+# instead of an unintended citation skip when the default clone exists.
+DEXED_ROOT="${DEXED_ROOT:-$(dirname "$0")/../.oracle/dexed}"
+
+# Every tools/check_*.py runs exactly once here, in glob order. That includes
+# N01 (issue #15): numeric/scheduling profile — schedule + storage arithmetic
+# recomputed, decision estimates present, event timing vs contract-v1, and
+# citation hashes/line content against the pinned trees (guarded skip per
+# tree when a pinned clone is absent).
 found=0
 for check in tools/check_*.py; do
     [ -e "$check" ] || continue
@@ -20,7 +31,6 @@ fi
 # R01 (issue #6): verify the pinned Dexed reference when the local clone is
 # present. Where the clone is absent the check is NOT_RUN (guarded skip),
 # never reported as a pass, so CI without the clone still passes.
-DEXED_ROOT="${DEXED_ROOT:-$(dirname "$0")/../.oracle/dexed}"
 if [ -d "$DEXED_ROOT" ]; then
     echo "== python3 tools/verify_reference.py --dexed-root $DEXED_ROOT"
     python3 tools/verify_reference.py --dexed-root "$DEXED_ROOT"
@@ -34,13 +44,6 @@ fi
 # (NOT_RUN) the binary hash check when the oracle is absent.
 echo "== python3 tools/render_selfcheck.py"
 python3 tools/render_selfcheck.py
-
-# N01 (issue #15): numeric/scheduling profile — schedule + storage arithmetic
-# recomputed, decision estimates present, event timing vs contract-v1, and
-# citation hashes/line content against the pinned trees (guarded skip per
-# tree when a pinned clone is absent).
-echo "== python3 tools/check_numeric_profile.py"
-python3 tools/check_numeric_profile.py
 
 # H03 (issue #25): core interface/schedule contract — worst-case budget
 # recomputed from the measured H01/H02/N08 anchors (hash-gated), verdicts

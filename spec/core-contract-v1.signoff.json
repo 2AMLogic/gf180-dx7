@@ -16,7 +16,7 @@
     "all_admissible_frames_planning_24m576": "FAIL",
     "all_admissible_frames_rtl_deadline": "NO_VERDICT"
   },
-  "contract_sha256": "fee6b7ea5ac08cede9547216f5b9edc074b21f54095277aa667e1114aaab65c1",
+  "contract_sha256": "f1f8fc7ab3917166ce5e5120c79086c672e3350ee6966a32c3a61a41b2584c3d",
   "rows": [
     {
       "id": "op_evals",
@@ -132,11 +132,11 @@
       "unit_clks": 224,
       "unit_class": "derived_estimate",
       "unit_basis": "16-clk steal scan + 6 ops x ~14 clk derivation + 6 x 8 clk basepitch + 12 clk init, rounded up to 224; host-side float math is off-frame per NUM-008 (DEC-010 boundary)",
-      "count_12m288": 98,
-      "count_24m576": 194,
-      "count_basis": "98 occupied strikes in the 12.288 MHz paper window. At 24.576 MHz frame 4 of carry_cc123_337 completes 194 strikes plus the CC123 priced below. Both are witnesses. The tight mixed-event maximum is unresolved.",
-      "clocks_12m288": 21952,
-      "clocks_24m576": 43456,
+      "count_12m288": 85,
+      "count_24m576": 168,
+      "count_basis": "At 12.288 MHz a clean prior frame admits at most 85 events. At 24.576 MHz carry_replenish_337 frame 4 applies 168 occupied strikes.",
+      "clocks_12m288": 19040,
+      "clocks_24m576": 37632,
       "dec_ids": [
         "DEC-003",
         "DEC-010",
@@ -145,7 +145,8 @@
         "DEC-016",
         "DEC-017",
         "DEC-023"
-      ]
+      ],
+      "basis": "the frame's commit set: bounded by the 168-entry evq and, from a non-overrunning prior frame, by the previous frame's admissions (1 + floor((W-1)/194) = 85 at 12.288 MHz); DR-0016 removed the mid-pop replenishment that DR-0015 priced as 98 / 194"
     },
     {
       "id": "note_off_application",
@@ -169,14 +170,15 @@
       "unit_class": "derived_estimate",
       "unit_basis": "chip receives frozen integer scale factors (float-gated math stays host-side, NUM-008); per-note dirty marking",
       "count_12m288": 0,
-      "count_24m576": 1,
-      "count_basis": "One CC123 in frame 4 of carry_cc123_337 extends service long enough for an additional pop. The 12.288 MHz paper witness uses only note-ons.",
+      "count_24m576": 0,
+      "count_basis": "One CC123 in frame 4 of carry_cc123_337 replaces one note-on in its opening commit set. The 12.288 MHz paper witness uses only note-ons.",
       "clocks_12m288": 0,
-      "clocks_24m576": 32,
+      "clocks_24m576": 0,
       "dec_ids": [
         "DEC-006",
         "DEC-014"
-      ]
+      ],
+      "basis": "0 in the worst-case frame: a controller pop costs 32 clk against a note-on's 224, so the costliest 168-entry commit set is all note-ons; the measured mixed frame (167 note-ons + CC123) is retained as a second witness"
     },
     {
       "id": "patch_commit",

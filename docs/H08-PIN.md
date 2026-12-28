@@ -4,15 +4,58 @@
 > the frozen core this document pins (`335599ea…`) was re-freezed to the
 > single-driver merged revision `34f93d2d…` (H10, see
 > `docs/decision-records/0011-*`), and again to the widened-`exp_t*`
-> revision `f33cecbd…` (issue #98, see `docs/decision-records/0012-*`).
-> The H08 evidence below remains the historical record of the chassis on
-> the pre-refreeze core; the chassis files themselves are re-verified
-> against the refrozen core by the H07 battery (bit-exact, unmodified
-> chassis). `tests/test_h08.py` CORE_SHA tracks the current pin.
+> revision `f33cecbd…` (issue #98, see `docs/decision-records/0012-*`),
+> and on 2026-12-27 to the DEC-014 commit-set / clear-on-read revision
+> `d26e8bad…` (issue #350, see `docs/decision-records/0016-*`). The H08
+> evidence below remains the historical record of the chassis on the
+> pre-refreeze core except where marked "refreshed on #350". The
+> [run summary](../results/h08/summary.json) lists which matrix cases and
+> injections ran on the DR-0016 core. `tests/test_h08.py` CORE_SHA
+> tracks the current pin. The ten omitted matrix cases and the
+> `trunc47`, `f0` and `partial` injections retain their traces from
+> commit `ec4c406a` (core `335599ea…`). Each retained row records its
+> producing pin and reports NOT_RUN for this refresh.
 
 Issue #30, branch `loom/h08-spi` (rebases onto `origin/main`; core
 lineage is the H07 record, PRs #73/#75/#76 — the hash-pinned core is the
 same bytes H07 benched).
+
+## DR-0016 pin replay
+
+Run `python3 tools/h08_pin_check.py --cases dir-base --skip-long-inj` with
+Verilator 5.050. The runner stages each invocation in an empty directory.
+It requires a successful exit, the bench's completion line, matching metadata
+and four bytes per reported sample before comparing streams or grading a
+control. A failed simulation exits nonzero and preserves the published run.
+
+The reference point for the original decision and its probe hashes is
+[DR-0016 at b2a4efa](https://github.com/2AMLogic/gf180-dx7/blob/b2a4efa641b0dfecc3196fa9cbaddda7d19cde6c/docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md).
+The following files identify the replay at physical rising SCK edges. The
+standalone poll and both phases of the combined transfer use 50% duty
+cycle at the maximum SCK rate. The summary identifies every omitted run.
+
+Run `python3 -m unittest tests.test_spi_mode0` for the four-state Icarus
+13.0 replay. The standalone host captured `0xd7120001` on the first
+32-clock poll after the drop and `0xd7100001` on the next. The combined
+host captured `0xd7160001` during a write with OVERFLOW pending, then
+zero during its trailing acknowledgement. The rejected note-on and its
+single later pop both decoded to address `00`, payload `00006464`.
+Restoring the reviewed shifter alone yielded `0xeb890000` on the first
+poll. Restoring the reviewed address select alone yielded rejection
+address `xx` and pop address `Xx`.
+
+The pad-only phase probe checks each MISO bit 1 ns before and on the
+physical SCK rising edge. It exercises standalone and combined transfers
+at ten offsets across a 10 ns reference period, at both `f_core/4` and
+`f_core/8`. Physical setup and hold timing on silicon remains unmeasured.
+
+| Replay input or output | SHA-256 |
+|---|---|
+| `rtl/tb_synth_top.v` | `82d2b32752a66d56816f262f464513b317f98b6b4326d358f82169c5b4b928bb` |
+| `tools/h08_pin_check.py` | `c5dc4c27c876bf9fd529d7255a7756ed36319d83a4eb33a3848b69ace64ec875` |
+| `evidence/h08-pin/runs/inj-ovf-combined/vec.txt` | `4c9b77b2637ff8162c1c4e1b2f12d3eb30f0f00d9e5af15edfc0d9044f62a572` |
+| `evidence/h08-pin/runs/inj-ovf-combined/pin.meta` | `a20ca75ac9966d99a2eced4234cfbba315881dc849e09210142e5b5024b1fd43` |
+| `results/h08/summary.json` | `99b05e458be34ff9e4d3b14bac65e70a0b82a9d307fe4ee9c7e6d97e000b8ef8` |
 
 ## Scope and shape of the change
 
@@ -68,7 +111,8 @@ The H08-specific acceptances and their status (final numbers in
   as-built core allows.** Measured, with two deviations recorded as
   findings (F-I2S-1, F-I2S-2) rather than silently absorbed.
 - **A4 — underrun/overflow signaling verified.** OVERFLOW demonstrably
-  sets (sticky) and clears only on pad reset; OVERRUN provably never
+  sets on an explicit rejection and — since #350 / DR-0016 — clears on a
+  status read (it cleared only on pad reset before); OVERRUN provably never
   sets; FRESH lifecycle verified via status readbacks.
 - **A5 — live negative controls.** The bench asserts, on every run:
   BCLK toggles only on `clk` posedges with exact period 8; LRCLK period
@@ -192,8 +236,9 @@ remains the H08 pin-capture measurements recorded here). No synthesis,
 timing, DAC/hardware playback, or audio-quality claim is made.
 
 **Known-stale comments in the pinned core (issue #118).** `rtl/dx7_core.v`
-is hash-pinned (sha256 `f33cecbd…`, DR-0012) and was deliberately left
-byte-identical, so its I2S comments still describe the superseded geometry.
+is hash-pinned (sha256 `d26e8bad…`, DR-0016; `f33cecbd…` at DR-0012) and its
+I2S comments were deliberately left untouched through the #350 interface
+change, so they still describe the superseded geometry.
 They are known to be wrong; this section and §5 of
 `docs/CONTRACT-CORE-v1.md` are authoritative. Correcting them in place would
 invalidate the pin and the synthesis evidence attributed to it, so it needs
@@ -237,14 +282,21 @@ Original finding record (measured against the previously stated contract:
   `W0[23]…W0[0]`. The as-built stream is what it is; the bench decodes
   exactly that and byte-matches the H07 golden on the flat interface,
   which is the proof the pin path introduces **no further** divergence.
-- **F-OVF-1 (deviation, as-built):** the `st_overflow` flag is sticky
-  until a **pad reset** — the contract's DEC-014 "cleared on read"
-  policy is not the as-built behavior (the `ovf` injection's qread
-  map shows `OVERFLOW=1` on two consecutive reads, then the pad-reset
-  canary, then `OVERFLOW=0` with FRESH restored). The depth-7 skid
-  FIFO overflow is unreachable at any SCK rate (it is drained every
-  `clk`, pushed at ≥194 clk/tx) — overflow can only occur via the event
-  queue overfill (`Y` burst), which the injection suite exercises.
+- **F-OVF-1 (deviation, as-built — RESOLVED by #350 / DR-0016):** until
+  2026-12-27 the `st_overflow` flag was sticky until a **pad reset** and the
+  contract's DEC-014 "cleared on read" policy was not the as-built behavior
+  (the pre-#350 `ovf` qread map showed `OVERFLOW=1` on two consecutive
+  reads, then the pad-reset canary, then `OVERFLOW=0` with FRESH restored;
+  that build is retained as the `-DH08_MUTATE_OVF_RESET_ONLY` negative
+  control and still fails the clear-on-read assertion). On the current
+  core a status read consumes the flag: the `ovf` qread map reads `1` then
+  `0` without pad reset, `1` again after a second forced drop, a rejected
+  write's retry is applied exactly once (`evpop` trace), and a drop made
+  coincident with a read's consume cycle (`K` injection) reads `1` in the
+  next response. The depth-7 skid FIFO overflow is unreachable at any SCK
+  rate (it is drained every `clk`, pushed at ≥ 194 clk/tx) — overflow can
+  only occur via the event queue overfill (`Y` burst), which the injection
+  suite exercises.
 - **F-I2S-3 (deviation, as-built):** the H07 bench's own I2S decoder is
   dead code (it never ran; the flat-interface golden was produced from
   the direct tap port). H08's decoder is the **first** decoder that
@@ -286,14 +338,18 @@ a clean DUT must produce byte-identical streams.
 | `trunc47` | 47-bit (undersized) frame: only 47 SCK rising edges, CS releases. The 48th edge is never seen, so the DUT's `bit_cnt` is reset by the next `cs_fall` and `frame_reg_v` never pulses for it. | stream == control == flat; `frame_latches` count unchanged | a DUT that "helpfully" latches a partial frame changes the stream and the latch count |
 | `f0` | Full 48-bit frame with F=0 in a write slot. `wr_wr = frame_reg_v & wr_f` → no-op. | stream == control; FRESH stays 1 | a DUT that commits on any frame drops FRESH and changes state |
 | `freshctl` | FRESH lifecycle: only-no-op frames vs one accepted write. | FRESH stays 1 after F=0-only, drops to 0 after the first accepted write, with OVERRUN/OVERFLOW both 0 | a DUT that clears FRESH for non-accepted frames, or never clears it, fails |
-| `ovf` | `Y 0 330 30 00000001`: 330 rate-violating frames at 98 clk/tx in one frame overfills the depth-168 event queue → OVERFLOW sticks; then `Z 60` pad-reset. | qread map (7 reads): [0] canary 0, [1] post-reset fresh=1, [2] post-burst **OVERFLOW=1**, [3] sticky **OVERFLOW=1**, [4] post-pad-reset **canary 0x00000000** (F-STA-1), [5] **FRESH=1, OVERFLOW=0**, [6] end-of-loop; OVERRUN (forensic) never sets | a DUT that overflow-clears on re-read, that does not re-arm FRESH at pad reset, or that sets OVERRUN, fails |
+| `ovf` (refreshed on #350) | `G 1` then `Y 0 168 30 00000001` fills the depth-168 event queue and `Y 0 1 00 00006464` (an identifiable note-on) is **rejected at `evq_full`**; interrupted 47- and 32-bit F=1 writes and a 40-clock F=0 poll preserve the flag until `Q Q` read it; `G 1` applies the queued entries, `E 0 00 00006464` retries the rejected write at compliant speed, `G 1` applies it; `Q Q`; a second forced drop (`Y 0 169 …`) and `Q Q`; `K` arms a drop coincident with the next read's consume cycle, `Q Q Q`; `Z 60` pad-reset; `Q Q` | qread map (13 reads + end read): [0] canary 0, [1] post-reset fresh=1, [2] **OVERFLOW=1**, [3] **OVERFLOW=0** (clear-on-read), [4]/[5] 0 after the retry, [6] **1** (second drop), [7] 0, [8] 0 (the read whose consume the coincident drop lands on), [9] **1** (visible next), [10] 0, [11] post-pad-reset **canary 0x00000000** (F-STA-1), [12] **FRESH=1, OVERFLOW=0**; trace: `ovfrej 00 00006464` once, `evpop 00 00006464` once (frame 3), one `kinject`, 3 consume / 2 set / 1 coincident `snap` lines; OVERRUN (forensic) never sets | a DUT that keeps OVERFLOW through the consuming read (the `-DH08_MUTATE_OVF_RESET_ONLY` control: qread [3] = 1), that applies the retry twice or never, that loses a coincident drop, that does not re-arm FRESH at pad reset, or that sets OVERRUN, fails |
+| `ovf-combined` (refreshed on #350) | Fill the queue and reject a write inside a combined transfer. Poll twice. Force a separate rejection, then send a harmless patch write with a trailing acknowledgement. | Write-phase `uread` reports OVERFLOW **0** for the in-window drop and **1** for the pre-existing drop. Both trailing `uack` words are zero. Standalone polls after the first transfer report **1**, then **0**. The poll after the second transfer reports **0**. | Losing the first drop, shifting a second status word, or failing to consume the previously reported drop fails the probe. |
+| `ovf` control (refreshed on #350) | the `ovf` vector on a `-DH08_MUTATE_OVF_RESET_ONLY` build | qread [3] = **1** (reset-only OVERFLOW) — the clear-on-read assertion FAILS on the control as required; trace retained under `inj-ovf/control-reset-only/` | a control that passes the clear-on-read assertion is a defect |
 | `partial` | Drop the first half of the patch block, keep the commit. | stream == flat (for that vector), and ≠ full-dir-base stream | a DUT that "helpfully" back-fills missing patch words would match the full stream and fail the ≠ check |
 
 ## Status / FRESH protocol (A4)
 
 `results/h08/summary.json` carries, for every run, the full qread
 sequence (the as-built stale-first behavior — F-STA-1 — is visible in
-the data, not just claimed) and the decoded bit fields. The FRESH boot
+the data, not just claimed), the decoded bit fields, the per-run
+`core_sha256` / `refreshed_on_current_core` marks, and for
+`inj-ovf` the status snapshot / rejection / pop trace. The FRESH boot
 protocol is: after pad reset FRESH=1; the first *accepted* write (F=1,
 any SEC) drops it to 0; it is restored to 1 by the next pad reset. A
 write with F=0 never changes it (that is the `f0`/`freshctl` proof).
@@ -317,8 +373,8 @@ semantics are sibling-specific and were **not** imported — catalog
 note on the `synth-top-chassis` component):
 
 - **Frame:** 48-bit `{F, 6'b0, SEC, ADDR[7:0], DATA[31:0]}`, MSB-first,
-  latched on the 48th SCK rising edge (`cs_n` falling loads the status
-  word onto MISO for the next read). Mode-0 shape (SCK idle-low,
+  latched on the 48th SCK rising edge. The preceding CS release saves the
+  status word returned by the next transaction. Mode-0 shape (SCK idle-low,
   sample on the rising edge), matching the spec-0007 transport; the
   bench drives it timing-true so the phase law is exercised, not
   assumed.
@@ -337,15 +393,24 @@ note on the `synth-top-chassis` component):
 - **Status word (contract §4.3, adapted from the sibling §4 word
   `{0x4D, VERSION, overrun, queue_nonempty, overflow, fresh, frame}`):**
   `{MAGIC=0xD7, VERSION=0x1, OVERRUN, QUEUE, OVERFLOW, FRESH,
-  FRAME[15:0]}`, 32 bits on MISO, loaded at CS_N fall. The bench's `Q`
+  FRAME[15:0]}`, 32 bits on MISO from CS assertion. The bench's `Q`
   readbacks decode exactly this map (field positions asserted in
   `tests/test_h08.py`). Two as-built deviations from the contractual
   assumptions are recorded, not absorbed: F-STA-1 (reads are
   stale-by-one — the contract's *first read after reset returns a
   `0xD711_0001`-shaped word* is not the as-built behavior; the canary
-  `0x00000000` comes first) and F-OVF-1 (OVERFLOW does not clear on
-  read; pad reset only). A fix for either is a core change and is out
-  of H08 scope (the core is hash-pinned).
+  `0x00000000` comes first) and F-OVF-1 (OVERFLOW did not clear on
+  read; pad reset only — corrected by #350 / DR-0016, which changed the
+  pinned core). CS release acknowledges a status read after exactly 32 SCK
+  rising edges with F=0 since the last complete word or CS assertion. A
+  40-clock F=0 poll shifts out the latched word and leaves `OVERFLOW` set
+  for the next 32-clock read. The word a read returns was captured at the
+  previous transaction end, so a drop during the consuming transaction
+  is kept set for the next response. For a combined write and acknowledgement
+  under one CS assertion, save the 32-bit MISO response on write clocks 1–32.
+  A pre-existing drop returns `0xd7160001` in that phase of the harmless
+  `U 1 10 00000000` write. The trailing acknowledgement clocks 49–80 shift
+  `0x00000000`. After CS release the next standalone poll returns `0xd7100001`.
 - **FRESH/FRAME brown-out protocol (sibling ARCHITECTURE §7):** boot on
   `fresh = 1`, re-send the image whenever `fresh` later reads 1. The
   `freshctl`/`ovf` injections verify the lifecycle end-to-end through
@@ -353,7 +418,9 @@ note on the `synth-top-chassis` component):
 
 ## Tooling / environment
 
-- Verilator 5.052 is the sole **executing** tool. Icarus: the earlier
+- The historical full matrix used Verilator 5.052. The DR-0016 replay
+  uses Verilator 5.050 and the focused four-state tests use Icarus 13.0.
+  The earlier
   session record claimed iverilog (13.0 stable and 14.0-devel) crashed
   in codegen on `dx7_core` elaboration; **that did not reproduce on
   this host (2026-09-23 re-check)** — `iverilog -g2012 -o x.vvp

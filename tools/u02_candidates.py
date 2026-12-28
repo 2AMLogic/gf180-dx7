@@ -19,8 +19,14 @@ Subcommands:
              (deterministic; only content, no clock reads).
   render-kit for every candidate, run tools/audition.py render --phrase all
              into corpus/u02-candidates/renders/<hash12>-<name>/ (idempotent:
-             complete render dirs are skipped). Verifies the pinned oracle
-             identity BEFORE the batch; exits 2 naming the missing piece.
+             a candidate is skipped only when its cache VERIFIES -- its
+             render-summary.json parses as a JSON object AND every phrase
+             render.wav is a non-empty, well-formed mono 16-bit 48 kHz WAV.
+             File presence alone is not completion; anything missing,
+             unreadable or malformed is re-rendered. Structural only: a
+             verified cache is not proof the audio matches the pinned
+             renderer.) Verifies the pinned oracle identity BEFORE the batch;
+             exits 2 naming the missing piece.
 
 Selection is deterministic and documented -- no randomness, no taste:
 
@@ -73,6 +79,7 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import zipfile
@@ -996,20 +1003,88 @@ def preflight_oracle() -> None:
           f"{identity['binary']['sha256'][:16]}…")
 
 
+def cached_wav_valid(path: Path, rate: int) -> bool:
+    """Check RIFF chunk boundaries and the renderer's mono 16-bit PCM format.
+
+    Read the encoded lengths and bit depth directly because the wave module
+    rounds them to whole frames and bytes. Ancillary chunks may occur
+    anywhere, including after the sample data.
+    """
+    try:
+        if not path.is_file():  # before reading: a FIFO would block
+            return False
+        with path.open("rb") as wav:
+            file_size = os.fstat(wav.fileno()).st_size
+            # An unrepresentable file size cannot match the uint32 RIFF length.
+            header = struct.unpack("<4sI4s", wav.read(12))
+            if header != (b"RIFF", file_size - 8, b"WAVE"):
+                return False
+            have_fmt = have_data = False
+            while wav.tell() < file_size:
+                kind, size = struct.unpack("<4sI", wav.read(8))
+                next_chunk = wav.tell() + size + size % 2  # RIFF word padding
+                if next_chunk > file_size:
+                    return False
+                if kind == b"fmt ":
+                    if have_fmt or size < 16:
+                        return False
+                    fmt = struct.unpack("<HHIIHH", wav.read(16))
+                    if fmt != (1, 1, rate, 2 * rate, 2, 16):
+                        return False
+                    if size > 16:  # WAVEFORMATEX adds a counted extension
+                        if size < 18:
+                            return False
+                        extra_size, = struct.unpack("<H", wav.read(2))
+                        if extra_size != size - 18:
+                            return False
+                    have_fmt = True
+                elif kind == b"data":
+                    if not have_fmt or have_data or size == 0 or size % 2:
+                        return False
+                    have_data = True
+                wav.seek(next_chunk)
+            return have_data
+    except (OSError, struct.error):
+        return False
+
+
+def _reject_constant(token: str):
+    raise ValueError(f"not JSON: {token}")
+
+
+def render_dir_complete(out_dir: Path, phrase_ids: list[str],
+                        rate: int) -> bool:
+    """Resume rule (issue #348): a render dir is complete only when its
+    render-summary.json is a regular file that parses as a JSON object AND
+    every phrase render.wav passes cached_wav_valid. Never raises for a bad
+    cache. Structural only -- this does not establish that cached audio
+    matches the pinned renderer, voice or phrase set."""
+    marker = out_dir / "render-summary.json"
+    try:
+        if not marker.is_file():
+            return False
+        summary = json.loads(marker.read_text(encoding="utf-8"),
+                             parse_constant=_reject_constant)
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(summary, dict):
+        return False
+    return all(cached_wav_valid(out_dir / pid / "render.wav", rate)
+               for pid in phrase_ids)
+
+
 def render_kit(cand: dict, zip_arg: str | None) -> int:
-    phrases = load_audition_module().load_phrases(
+    audition = load_audition_module()
+    phrases = audition.load_phrases(
         REPO_ROOT / "spec" / "audition-phrases-v1.json")
     n_phrases = len(phrases)
+    phrase_ids = [p["id"] for p in phrases]
     renders_root = REPO_ROOT / "corpus" / "u02-candidates" / "renders"
     renders_root.mkdir(parents=True, exist_ok=True)
     done = skipped = 0
     for c in cand["candidates"]:
         out_dir = REPO_ROOT / c["render_dir"]
-        marker = out_dir / "render-summary.json"
-        complete = marker.is_file() and all(
-            (out_dir / p["id"] / "render.wav").is_file()
-            for p in phrases)
-        if complete:
+        if render_dir_complete(out_dir, phrase_ids, audition.RENDER_RATE):
             skipped += 1
             continue
         cmd = [sys.executable, str(REPO_ROOT / "tools" / "audition.py"),
@@ -1057,8 +1132,18 @@ def main(argv=None) -> int:
                            help="regenerate LISTENING-KIT.md from "
                                 "candidates.json")
     p_kit.add_argument("--candidates", type=Path, default=None)
-    p_rk = sub.add_parser("render-kit", help="render every candidate "
-                                             "(idempotent)")
+    p_rk = sub.add_parser(
+        "render-kit",
+        help="render every candidate (idempotent: skips only a candidate "
+             "whose cache verifies)",
+        description="Render every candidate with tools/audition.py render "
+                    "--phrase all. A candidate is skipped only when its "
+                    "cached render-summary.json parses as a JSON object AND "
+                    "every phrase render.wav is a non-empty, well-formed "
+                    "mono 16-bit 48 kHz WAV; file presence alone is not "
+                    "completion, so an empty, truncated or malformed cache "
+                    "is re-rendered. Structural check only: a verified cache "
+                    "is not proof the audio matches the pinned renderer.")
     p_rk.add_argument("--candidates", type=Path, default=None)
     args = parser.parse_args(argv)
     command = args.command or "select"

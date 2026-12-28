@@ -436,7 +436,7 @@
     "replace the sibling DSP instances (voice/drum/modal) with the FM operator array; no DSP semantics inherited"
    ],
    "adapted_sha256": {
-    "rtl/synth_top.v": "1fb6b7bdee430a70a131f25f391e5d47492c0e807816edc66ad9709ae278f87b"
+    "rtl/synth_top.v": "e3dc20f39b383191ccd71dd350e0725e81684758ba78dd26b57c5f268139bed9"
    }
   },
   {
@@ -1449,12 +1449,12 @@
   },
   {
    "path": "tests/test_capabilities.py",
-   "sha256": "9cd5ae5eaaedfc515b362bc7a9b12268f742f4617ee42c8abcfbc6238aba2974",
+   "sha256": "4f5df4c8a5d06961a36c79ca93c1d1a19cf812f3444f53264e35a9dbe1687a2f",
    "reason": "locally authored C01 capability-DAG test suite (issue #45); tests this repo's fixed-flaw semantics, no upstream test bytes adopted. Re-pinned after the issue #206 guarded-skip evidence revision (check_output / skip-count / skip_policy validator coverage); re-pinned after the issue #232 revision (skip-token declaration controls, anchored skipped= regex, HarnessNotRun regression, fabricated-flag refusal); re-pinned after the issue #274 revision (fixed-model-challenge-v1 registration coverage, the TestFixedModelControl mutation control, and the absent-oracle / zero-skip-summary token-path tests); re-pinned after the issue #275 revision (rtl-core-v1 registration coverage, the rtl-core node and its negative-control tests). Issue #276 adds tests for rtl-exact-v1 verdicts, recovery of per-case coverage from the stamp, and detection of both H07 mutants."
   },
   {
    "path": "spec/capabilities-v1.json",
-   "sha256": "2c23121cd9212edab17a65c6a75f50b011cbbd52997d4fc32114d9dfcc17ae20",
+   "sha256": "3be7a1e7ef8ef86eb86106c1950e14c8f08372fa5a7611423bc8a593dafde02d",
    "reason": "locally authored C01 seeded claim DAG (issue #45); our claim nodes, checks and controls, no upstream data. Re-pinned after the issue #201 revision (numeric-profile-v1 check registered, N01 node stamped); re-pinned after the issue #206 revision (skip_policy declared on every node); re-pinned after the issue #232 revision (note states the guarded-skip declaration contract); re-pinned after the issue #274 revision (fixed-model node registered: fixed-model-challenge-v1 check, GUARDED_SKIP skip_policy not_run, model/fixture/vector/comparison/pin coverage, one-sample-mutation control); re-pinned after the issue #275 revision (rtl-core node registered: rtl-core-v1 check, GUARDED_SKIP skip_policy not_run, four-bench coverage). Issue #276 registers the rtl-exact node with its DR-0012 comparison inputs, two required H07 mutant controls and a not_run skip policy."
   },
   {
@@ -1719,22 +1719,22 @@
   },
   {
    "path": "docs/CONTRACT-CORE-v1.md",
-   "sha256": "b896f3784270eaa2e4dff820809e1b8cee4d765c35315eb2de018b69f77ce303",
+   "sha256": "6611bcf848ea681f3b7b27a73cbb692b697eb64a0f8393309e3ec84d45c07764",
    "reason": "locally authored H03 core interface/schedule contract (issue #25): worst-case per-frame budget, storage port schedule, interface terms citing D00 DEC ids, RTL module boundaries with N08 conformance subsets, STALE rules; re-pinned for issues #78 and #118 (I2S TX as-built geometry and stale-comment cross-link); amended under DR-0015 (issue #339): arbitrary-phase 85/169 SPI completion bounds, 168-entry EVQ carry-over and mid-pop replenishment (98/194 raw-wire strikes plus one CC123 at the design point, planning FAIL at both clocks; 16/16/16 regression and supplied-host pricing separated), and section 6 STALE/NO_VERDICT/NOT_RUN dispositions; no upstream bytes"
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "fee6b7ea5ac08cede9547216f5b9edc074b21f54095277aa667e1114aaab65c1",
+   "sha256": "f1f8fc7ab3917166ce5e5120c79086c672e3350ee6966a32c3a61a41b2584c3d",
    "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
    "path": "tools/h03_budget_check.py",
-   "sha256": "8e4fad615a293565fab37a34069e732f4d20481d0d2ab6f6248b51aa5733918a",
+   "sha256": "f3658313dd4a875502d19d35ebfb412ad57ef988112356f5424f90296023654d",
    "reason": "locally authored H03 budget checker (issues #25, #141, #339): recomputes premises, arbitrary-phase 85/169 completion bounds, reachable queue/allocator strike bounds, historical 16/16/16 regression, raw-wire vs supplied-host pricing, probe frame conservation, and sha256/DEC gates, accepting negative planning margins with FAIL while rejecting restored 84/168 whole-period bounds and restored 24.576 MHz all-mixes PASS; stdlib only, no upstream bytes"
   },
   {
    "path": "tests/test_h03_contract.py",
-   "sha256": "82db187b326937848078715975650799e1e05f2e4a94a4eca0a4f9f91931da4a",
+   "sha256": "c3f1348899e405e8977d80ef1270f112b21b712be4dbdbd816cc53d8aca33bfe",
    "reason": "locally authored H03 test suite (issues #25, #339): independent first-principles recomputation of frame/SPI/EVQ/allocator bounds, 16/16/16 regression, raw-wire vs host pricing, probe conservation, STALE/NO_VERDICT/NOT_RUN dispositions, and live negative controls (mutated op_evals, burst-stripped average case, restored 84/168 whole-period drain, restored 24.576 MHz all-mixes PASS, fake 12.288 MHz PASS, drifted hashes); no upstream bytes"
   },
   {
@@ -1919,7 +1919,7 @@
   },
   {
    "path": "rtl/dx7_core.v",
-   "sha256": "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+   "sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
    "reason": "exp() term-width refreeze (DR-0012, issue #98): exp_t3/exp_t4/exp_t5 widened to [85:0]/[85:0]/[81:0] so the exp_hsum reads are in range (no simulated value changes; synthesis stops deleting the exp() datapath). Prior: H10 single-driver refreeze (DR-0011): fused blocks, set-only st_overflow"
   },
   {
@@ -1929,13 +1929,13 @@
   },
   {
    "path": "docs/H07-CORE.md",
-   "sha256": "180f22e62ca5839541efd6ac353a807e333f2d6ec60385f385f36dfb91dd80a7",
+   "sha256": "ded02de9c6256b50619c620ceb87759e6e1f47bcd6ec28986c127e8c4e3ad26e",
    "reason": "locally authored H07 record (issue #29, WIP bring-up revision): as-built architecture, seven integration findings with resolutions, honest NOT_RUN acceptance table, ordered remaining work; DR-0009 citations linked (issue #87); re-pinned for issue #82: the mapped-area acceptance row now quotes the design-hierarchy totals of the committed transcript and records the synth_report.json STALE/NOT_RUN state; no upstream bytes Issue #98 (DR-0012): core-pin note on section 4 \u2014 the battery re-certified on the refrozen pin, the mapped-area and iverilog-shadow rows explicitly not re-established on it. Issue #93 (DR-0012 regen): the mapped-area row now quotes the regenerated yosys_full.log hierarchy totals on the current frozen core pin f33cecbd\u2026 (91,019 flops / 1,149,746 cells / 25,829,182.0 \u00b5m\u00b2 chip / 5,794,342.4 \u00b5m\u00b2 sequential), superseding the DR-0011-pin totals (90,427 flops / 1,063,163 cells / 24,082,966.3 \u00b5m\u00b2) the prior revision recorded; no upstream bytes."
   },
   {
    "path": "tools/h07_compare.py",
    "reason": "locally authored H07 conformance harness (issue #29): N08 case resolution via n08_build_release CaseSource with a committed voice-byte cache, host-side frozen-integer frontend (dx7note.cc:46-53 detune/fine/bend), section-5 register encoding, vector emission, bit-exact comparator with first-mismatch localization, latency recording, --audit-exp sweep, exit 0/1/2; no upstream bytes; per-case dev/stress check factored out of main() into run_dev_case/run_stress_case so tools/fv_cocotb_dx7_core.py reuses the identical comparator, no behavior change (issue #150, catalog-only provenance audited); host_fine_term / host_detune_delta / host_bend_pb moved verbatim to the locally authored tools/host_frozen_int.py and the local i32 dropped (issue #158, catalog-only provenance audited); CheckFailure/CouldNotRun moved to the locally authored tools/verdict_errors.py and imported (issue #176, catalog-only provenance audited)",
-   "sha256": "354c9558f7fa2cee7b774f8c1978a0ea5a4ecf74a55716409980fee3333effda"
+   "sha256": "97724fd447e829975813e100b3e0a206e7e585c28cd019dde52a5c1f5142a942"
   },
   {
    "path": "tools/h07_synth.py",
@@ -1945,7 +1945,7 @@
   {
    "path": "tests/test_h07.py",
    "reason": "locally authored H07 tests (issue #29): harness machinery, committed-evidence freshness, four live negative controls (glitch localization, sum-order, tick-skew, strip-obs), determinism double-run, interface guards, doc anchors; re-pinned for issue #82: offline stat-parser cases (committed-transcript replay + three parser-refusal negative controls) and the report-vs-hierarchy-totals STALE/NOT_RUN check; no upstream bytes Issue #98 (DR-0012): conformance RESULTS reads the newest-pin battery (freshness assertion unchanged), and the synth-report core-pin drift is reported STALE/NOT_RUN on a host that cannot regenerate it, FAIL on one that can. Issue #93 (DR-0012 regen): TestSynthStatParser's HIER expectations and the gf180mcu_fd_sc_mcu7t5v0__dffq_1 cell-count assertion updated to the regenerated yosys_full.log transcript on the current frozen core pin f33cecbd\u2026 (91,019 flops / 1,149,746 cells / 25,829,182.0 \u00b5m\u00b2 chip / 5,794,342.4 \u00b5m\u00b2 sequential); the superseded DR-0011-pin numbers remain asserted absent; no upstream bytes. Issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #82 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes.; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes",
-   "sha256": "3816a5937f5c7ae7329d4c7e79d49be08edfe74d3e87db6780b9242f8de9af33"
+   "sha256": "4c610dc96602deba45299e64562e2874a692664c77bec1bcc5bf978a647658a9"
   },
   {
    "path": "tests/vlt_toolchain.py",
@@ -1954,22 +1954,22 @@
   },
   {
    "path": "rtl/tb_synth_top.v",
-   "sha256": "33f77b02dc2ed693456250eb74cfdc12ac71db3439554ebe73b971cdbca0e0a5",
+   "sha256": "82d2b32752a66d56816f262f464513b317f98b6b4326d358f82169c5b4b928bb",
    "reason": "locally authored H08 pin-level bench (issue #30): timed SPI master +\n    BCLK/LRCLK/D wire decoder (empirically mapped against a verbatim model\n    of the dx7_core I2S TX), structural period/phase assertions, injection\n    directives (X truncated / V F=0 / Y rate-violation / Z pad reset / Q\n    status read), forensic frame-latch + st_overrun witnesses; pattern\n    adapted from rtl/tb_dx7_core.v (this repo, H07). Re-hashed for issue #118: comment-only correction of the I2S timing comments to the pad-level VCD measurement (first BCLK rise 4 clk after the LRCLK rise, BCLK period 8 clk, LRCLK period 512 clk, 4-clk bit cells; first_bit_delay = 6 explained as bench ticks incl. detector latency); no code token changed; no upstream bytes; re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance"
   },
   {
    "path": "tools/h08_pin_check.py",
-   "sha256": "9dfdabf2193c797eaa33aaafb0d9ff0316d7b0681094306d4f710fc29c4fc642",
+   "sha256": "c5dc4c27c876bf9fd529d7255a7756ed36319d83a4eb33a3848b69ace64ec875",
    "reason": "locally authored H08 evidence runner (issue #30): per-case\n    pin-vs-flat byte-exact conformance over the committed H07 vectors +\n    corrupted-transaction injection suite + qread/status lifecycle checks;\n    runner pattern follows tools/h07_compare.py (this repo, H07)"
   },
   {
    "path": "tests/test_h08.py",
-   "sha256": "bd48ca7e6a311e4cc9d8b7a45e32559f38b32fef03fb9d228cb6168220b6cdb5",
+   "sha256": "7fb00c5eede1804844ee60362c921a7d9115495b91d7e3205789e39024fa8d4e",
    "reason": "CORE_SHA re-pinned to the DR-0012 refrozen core (issue #98); previously re-pinned to the DR-0011 refrozen core and for issue #94: h08_synth parse_stat hierarchy-total replay tests, negative controls, guarded relative-gate and STALE-report checks; issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #94 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes"
   },
   {
    "path": "docs/H08-PIN.md",
-   "sha256": "2cc5dbd6dbccaca370561fb9628b98fd2357dd9d101fe5bde0b5b2a22664c541",
+   "sha256": "0dcc30f4207ffe93f56e3e7f002a7d46574f0a19190d1498961c08227462e675",
    "reason": "locally authored H08 record (issue #30): as-built pin integration,\n    as-built I2S/SPI findings (F-I2S-1/2, F-OVF-1, F-STA-1, F-I2S-3),\n    H07-side stale-golden note (F-H07-STALE), injection-suite results,\n    reuse rulings; DR-0009 citation linked (issue #87); A7 chassis-synth\n    numbers marked STALE with hierarchy-total correction (issue #94); supersession note extended to the DR-0012 core pin (issue #98); issue #78 amendment note and F-I2S-1 alignment prose corrected per judge review (first_bit_delay is bench clk ticks) Re-pinned for issue #118: known-stale note for the pinned dx7_core.v I2S comments (lines 54-55, 77-78, 2300-2303: clk/4, clk/256, delayed 1 BCLK, duplicated) with the pad-level VCD measurement (4 clk LRCLK-rise to first BCLK rise, BCLK 8 clk, LRCLK 512 clk); core pin untouched; no upstream bytes."
   },
   {
@@ -2144,7 +2144,7 @@
   },
   {
    "path": "tools/h10_collect.py",
-   "sha256": "7c48f27e862da031062b1a48da387cc263a6be96450a67a9377019e1ca3799f2",
+   "sha256": "58c344cbaa7df48f92814e12d12a427e65b23933ad8be1c9d5daa1d5d3cc26da",
    "reason": "locally authored H10 evidence-bundle assembler (issue #32): hash-pins every number to committed evidence, NOT_RUN for absent stages, never carries numbers across stages; no upstream bytes; issue #98: records the RTL the runs measured (never a re-hash of the working tree) and carries the DR-0012 supersession record"
   },
   {
@@ -2164,7 +2164,7 @@
   },
   {
    "path": "tests/test_h10_report.py",
-   "sha256": "261d47e914bff947a564392e9ec5e4dbe7dd78d05fc9b30aedd63f60aa277251",
+   "sha256": "6af50f486e7e3af126a143825b80b7c759ff44ce7a190f244288d1860b0a4e66",
    "reason": "locally authored H10 fit-gate live negative controls (issue #32); issue #98 adds cases N (bundle RTL provenance is the runs', not the working tree's) and O (the STALE banner tracks the frozen pin in both directions); no upstream bytes"
   },
   {
@@ -2209,12 +2209,12 @@
   },
   {
    "path": "tools/functional_verification.py",
-   "sha256": "b51b6627d8acf6252b84dc2e155dd97fc66f83aa60d790bf7d401045d7434c84",
+   "sha256": "d135d5a012eecb27870d21642822c3c77391b74ce67d079672cce1c0a79de834",
    "reason": "locally authored runner/checker for the committed klt functional-verification report (issue #150): normalized report-vs-rerun comparison with PASS/FAIL/STALE/NOT_RUN statuses, mutant negative controls; no upstream source, no upstream bytes, stdlib only; registered as the rtl-exact-v1 capability check with per-case verdict composition (measured mismatch FAIL, unexecuted selected case NOT_RUN, stale pin STALE), the GUARDED_SKIP token for partial runs, a tail-recoverable coverage record and sample-mismatch-required control verdicts (issue #276, catalog-only provenance audited)"
   },
   {
    "path": "tools/fv_cocotb_dx7_core.py",
-   "sha256": "42a20456001832a291f411961fb5abc2be4734ab4a6021edf488686b0cc9e228",
+   "sha256": "a08df5ace3bf813bb7d065996af260026508bacb3e23ff62b9211d61a6d6df10",
    "reason": "locally authored thin cocotb module (issue #150): one test per H07 case calling tools/h07_compare.py's run_dev_case/run_stress_case; no upstream source, no upstream bytes"
   },
   {
@@ -2264,22 +2264,22 @@
   },
   {
    "path": "evidence/h03-event-admission/tb_event_admission.sv",
-   "sha256": "3171607fc0a8795780ce67cfd43ac521fcdc11a58654492c0c8ca5dd92e9d0e9",
+   "sha256": "fe0c72fc4365f014ceaf4d9f8544ac4ebf82fda51e245961734df35f4314d30f",
    "reason": "locally authored SystemVerilog SPI event-admission and frame-boundary probe bench for dx7_core (issue #339): exercises 100/168/169 raw-write bursts, silent-reset allocator control, extremal phase [0..32592], skid boundary straddle, simultaneous pop+push rejection at EVQ=168, and 194-strike carry+replenish conservation with and without CC123; no upstream bytes"
   },
   {
    "path": "evidence/h03-event-admission/run_probe.py",
-   "sha256": "be916a4ffacc3363609c56984e2b6c11d49290bfebe9e0b5e85656a6a2ece548",
+   "sha256": "8d04ce2aa1cbee36a64d65aed983abe9eaca39d17427c59101060aab62915179",
    "reason": "locally authored Verilator 5.050 runner/checker for the H03 SPI event-admission probe (issue #339); stdlib only, no upstream bytes; issue #349: a failed bench build is raised as a distinct BuildFailure and reported as exit 3 so the live test can tell an unusable C++ toolchain (NOT_RUN) from a project regression (FAIL)"
   },
   {
    "path": "evidence/h03-event-admission/results.json",
-   "sha256": "5821c5a6422e3111afb399a6df5a57216055e9f30a05a117f2627fe4609b30a6",
+   "sha256": "b1de961348fb3c5dc03364aca23d231e2105dc04f0e3492b0bb5ba57c7566c4e",
    "reason": "committed Verilator 5.050 H03 SPI event-admission probe results across 9 exercised 24.576 MHz cases plus NOT_RUN / NO_VERDICT records (issue #339); locally generated, no upstream bytes"
   },
   {
    "path": "tests/test_h03_admission_probe.py",
-   "sha256": "d214d881e44e559b1cd8738996b20d0d7a140096fd47e01665480aca36921ca3",
+   "sha256": "cdc4e6b50256906b7ba9a8cc3b13755a416b4677542fc83ae2b4f70b7b60697a",
    "reason": "locally authored wave-lane live Verilator reproduction test for evidence/h03-event-admission/results.json (issue #339); guarded-skips NOT_RUN without verilator; no upstream bytes; issue #349: a failed bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN naming the host and compiler fix, project or inconclusive -> FAIL with the runner's diagnostic), with Verilator-independent verdict-mapping regression cases"
   },
   {
@@ -2301,6 +2301,16 @@
    "path": "tests/test_tool_prereqs.py",
    "sha256": "82da69b50d92bc3c764e5f07fcfb008c424ffdaa1f00d12b98ec184f75d3d8ae",
    "reason": "Locally authored hermetic tests for the shared prerequisite checks: exact NOT_RUN reasons, each suite binding the shared check, a single implementation, and the missing-binary skip control replayed against the suites' own cases (issue #354). No upstream bytes."
+  },
+  {
+   "path": "evidence/h08-pin/tb_mode0_phase.sv",
+   "sha256": "abd715dc9b34662f1d4e503ab512271e4775951d355ce2c428d673c039a6a0ab",
+   "reason": "Locally authored H08 pad-level SPI mode-0 timing regression at two SCK rates and ten phases."
+  },
+  {
+   "path": "tests/test_spi_mode0.py",
+   "sha256": "1e81fe099a500eb29080818d9d7e5d417447ad6cf1cb6b27a5f25fc05f5f64ec",
+   "reason": "Locally authored four-state H08 status, phase and rejected-write identity regressions for issue #350."
   }
  ]
 }

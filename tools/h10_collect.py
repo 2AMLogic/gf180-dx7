@@ -137,7 +137,7 @@ SUPERSEDED_BY = {
     "core_pin_measured":
         "34f93d2d391412fc8d8495653c1a00f2860beabf9d6fb0deaffccdbd53159f58",
     "core_pin_current":
-        "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+        "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",  # DR-0016 (#350); re-run H10 on this pin
     "reason": "Every run in this bundle synthesised the DR-0011 core, whose "
               "out-of-range `exp_t3`/`exp_t4`/`exp_t5` reads make the whole "
               "`exp_hsum` adder undef, so the pinned flow deleted the exp() "
@@ -147,7 +147,9 @@ SUPERSEDED_BY = {
               "direction of the non-fit verdicts cannot reverse by adding "
               "logic, so no conclusion here is withdrawn -- but no number "
               "may be cited as the refrozen core's size until these runs "
-              "are redone on the current pin.",
+              "are redone on the current pin. H10 is NOT_RUN on the DR-0016 "
+              "core (issue #350), which implements the DEC-014 commit set "
+              "and clear-on-read OVERFLOW.",
 }
 
 UNACCOUNTED = [

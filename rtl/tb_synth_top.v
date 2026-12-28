@@ -53,9 +53,9 @@
 //  R <n>                             wait n wire frames (lrclk periods)
 //  W [n]                             run until the dump grows by n samples
 //                                    (or reaches +expect), +1 flush frame
-//  Q                                 32-bit status READ (MISO); meta line
-//                                    "qread 0x<8hex>"; header 0xD71x is
-//                                    asserted in-bench
+//  Q [clocks]                        shift out the first 32 MISO bits; with
+//                                    32 clocks (default): "qread 0x<8hex>".
+//                                    With 33–47: "qextended <clocks> 0x<8hex>".
 //  X <sec:1hex> <addr:2hex> <data:8hex> <nbits:dec>
 //                                    SPI transmit of only <nbits> bits of an
 //                                    F=1 frame (truncation injection); CS
@@ -67,6 +67,24 @@
 //                                    injection, no events -> OVERRUN stays
 //                                    0 and the PCM stays silent)
 //  Z <n:dec>                         pad-level RST_N low pulse, n clks
+//  G <n:dec>                         wait until frame_now reaches its value
+//                                    at this directive + n (G 1 = next frame
+//                                    start), so a burst cannot straddle a tick
+//  U <sec:1hex> <addr:2> <data:8>    combined transaction: a 48-bit write
+//                                    frame followed by 32 idle SCK clocks in
+//                                    ONE CS window; MISO is sampled during
+//                                    the first 32 write clocks (the word
+//                                    latched at the previous transaction
+//                                    end), and on the trailing 32 clocks. The meta
+//                                    records both words as uread and uack.
+//  K                                 arm ONE coincident-drop injection: at
+//                                    the transaction-end cycle of the NEXT
+//                                    status read (cs_fall with exactly 32 F=0
+//                                    clocks since the last frame), force the DUT's skid-stage
+//                                    rejection terms for exactly that cycle
+//                                    (directed unit injection; unreachable
+//                                    from the pads with one CS line); meta
+//                                    "kinject"
 //
 // DONE is printed every run (injection or not). Any structural/protocol
 // violation prints FAIL <reason> and $finish's without DONE. All meta
@@ -113,7 +131,7 @@ module tb_synth_top;
     integer commit_list[0:15];
     integer commit_n;
     integer expect_samples;
-    reg [31:0] qword;
+    reg [31:0] qword, ack_word;
 
     // --------------------------------------------------------------
     // pin-truth edge detectors. Each pulse is seen by a posedge after
@@ -270,6 +288,52 @@ module tb_synth_top;
                        // the pin-provable property)
     always @(posedge clk)
         if (rst_n && dut.u_core.frame_reg_v) frc = frc + 1;
+
+    // --------------------------------------------------------------
+    // DEC-014 status forensic trace (read-only witnesses; the pin-level
+    // qread words remain the expectation source):
+    //   snap   every transaction-end MISO snapshot: the captured word,
+    //          st_overflow before/after, consume (st_read) and drop terms
+    //   ovfrej every rejected write (skid or evq stage) with its word
+    //   evpop  every applied event-queue pop with its word (exactly-once)
+    // --------------------------------------------------------------
+    always @(posedge clk) begin
+        if (rst_n) begin
+            if (dut.u_core.cs_fall)
+                $fwrite(mfd, "snap 0x%08x %0d %0d %0d %0d %0d %0d %0d\n",
+                        dut.u_core.status_real, dut.u_core.st_overflow,
+                        dut.u_core.ovf_nxt, dut.u_core.st_read, dut.u_core.ovf_set,
+                        dut.u_core.bit_cnt, dut.u_core.frame_ctr,
+                        {7'd0, dut.u_core.sample_idx, dut.u_core.sample_clk});
+            if (dut.u_core.ovf_set)
+                $fwrite(mfd, "ovfrej %02x %08x %0d %0d\n",
+                        (dut.u_core.skid_push && dut.u_core.skid_full) ? 8'hff : dut.u_core.dr_a,
+                        (dut.u_core.skid_push && dut.u_core.skid_full) ? 32'h0 : dut.u_core.dr_d,
+                        dut.u_core.evq_cnt, dut.u_core.frame_ctr);
+            if (dut.u_core.wc_pop_fire)
+                $fwrite(mfd, "evpop %02x %08x %0d\n",
+                        {3'd0, dut.u_core.ev_a}, dut.u_core.ev_d, dut.u_core.frame_ctr);
+        end
+    end
+
+    // coincident-drop injection (K): the DUT's skid-stage rejection terms
+    // are forced during the consume cycle of the next status read and
+    // released at the next negedge
+    reg k_armed = 1'b0;
+    reg k_forced = 1'b0;
+    always @(negedge clk) begin
+        if (rst_n && k_armed && !k_forced && dut.u_core.cs_fall && dut.u_core.st_read) begin
+            force dut.u_core.skid_push = 1'b1;
+            force dut.u_core.skid_full = 1'b1;
+            k_forced = 1'b1;
+            $fwrite(mfd, "kinject %0d\n", dut.u_core.frame_ctr);
+        end else if (k_forced) begin
+            release dut.u_core.skid_push;
+            release dut.u_core.skid_full;
+            k_forced = 1'b0;
+            k_armed = 1'b0;
+        end
+    end
     always @(posedge clk) begin
         if (!rst_n) begin
             in_high <= 1'b0;
@@ -368,22 +432,31 @@ module tb_synth_top;
     // SPI master, mode 0. 48-bit frame MSB first:
 //   {F(1), 6'b000000, SEC(1), ADDR(8), DATA(32)};
 //   MOSI sampled on SCK rising edges; status is clocked out MSB-first on
-//   SCK falling edges, latched at CS falling edge.
+//   SCK falling edges, from the snapshot at the previous CS release.
 // --------------------------------------------------------------
-    function integer fbit;
+    function fbit;
         input integer bi;
         input f2;
         input sec2;
         input [7:0] a2;
         input [31:0] d2;
+        reg [47:0] frame;
         begin
-            if (bi == 0) fbit = f2;
-            else if (bi <= 6) fbit = 1'b0;
-            else if (bi == 7) fbit = sec2;
-            else if (bi <= 15) fbit = a2[15 - (bi - 8)];
-            else fbit = d2[47 - bi];
+            frame = {f2, 6'b0, sec2, a2, d2};
+            fbit = frame[47 - bi];
         end
     endfunction
+
+    // The host latches the pad on the physical leading edge. At f_core/4
+    // each SCK half-period is two core clocks. Callers supply the low half.
+    task sample_miso(output sampled);
+        begin
+            spi_sck = 1'b1;
+            sampled = spi_miso;
+            #20;
+            spi_sck = 1'b0;
+        end
+    endtask
 
     // All drives land on negedge offset (5+10k ps) so they never race the
     // DUT's posedge sampling; SCK half period 2 clks keeps 40 ps/bit =
@@ -450,6 +523,43 @@ module tb_synth_top;
         end
     endtask
 
+    // combined transaction: one CS window carrying a 48-bit write frame and
+    // then 32 idle clocks (bit_cnt wraps at the frame, so the DUT sees a
+    // status read at the end); MISO is sampled during the first 32 write
+    // clocks and during the trailing acknowledgement. Only the first 32
+    // clocks after CS assertion carry the saved status word.
+    task spi_write_read(input sec, input [7:0] a2, input [31:0] d2,
+                        output [31:0] w, output [31:0] ack);
+        integer bi;
+        reg sampled;
+        begin
+            w = 32'd0;
+            ack = 32'd0;
+            @(negedge clk);
+            spi_cs_n = 1'b0;
+            spi_sck = 1'b0;
+            spi_mosi = 1'b0;
+            #20;
+            for (bi = 0; bi < 48; bi = bi + 1) begin
+                spi_mosi = fbit(bi, 1'b1, sec, a2, d2);
+                spi_sck = 1'b0; #20;
+                sample_miso(sampled);
+                if (bi < 32) w = {w[30:0], sampled};
+            end
+            spi_sck = 1'b0;
+            spi_mosi = 1'b0;
+            #20;
+            for (bi = 0; bi < 32; bi = bi + 1) begin
+                sample_miso(sampled);
+                ack = {ack[30:0], sampled};
+                #20;
+            end
+            spi_sck = 1'b0; #20;
+            spi_cs_n = 1'b1;
+            #20;
+        end
+    endtask
+
     // DELIBERATE rate violation: SCK 1 clk low / 1 clk high = 20 ps/bit
     // (98 clk/tx < the 194 boundary). Used to overfill the depth-168 event
     // queue inside one frame so OVERFLOW can demonstrably set.
@@ -476,16 +586,11 @@ module tb_synth_top;
         end
     endtask
 
-    // 32-bit status read. DUT semantics (traced, as-built): miso_sh loads
-    // status_real at the CS_N RISING edge (end of the previous transaction,
-    // dx7_core cs_fall detector), so every read returns the word latched at
-    // the end of the PREVIOUS transaction; the first read after reset
-    // returns 0 (F-STA-1). The DUT shifts miso_sh one position per SCK
-    // falling edge (+25 ps); sampling MISO mid SCK-HIGH (at +23 ps) lands
-    // after the previous cycle's shift and before this cycle's shift, so
-    // samples 0..31 are bits 31..0 of the loaded word (MSB first).
-    task spi_read_status(output [31:0] w);
+    // A read returns the snapshot from the preceding CS release (F-STA-1).
+    // The first word after pad reset is zero.
+    task spi_read_status(input integer clocks, output [31:0] w);
         integer bi;
+        reg sampled;
         begin
             w = 32'd0;
             @(negedge clk);
@@ -493,12 +598,11 @@ module tb_synth_top;
             spi_sck = 1'b0;
             spi_mosi = 1'b0;
             #20;
-            for (bi = 0; bi < 32; bi = bi + 1) begin
-                spi_sck = 1'b1;
-                #23;                      // SCK high 23 ps, low 17 ps
-                w = {w[30:0], spi_miso};  // mid-high, pre-shift window
-                spi_sck = 1'b0;
-                #17;
+            for (bi = 0; bi < clocks; bi = bi + 1) begin
+                sample_miso(sampled);
+                if (bi < 32)
+                    w = {w[30:0], sampled};
+                #20;
             end
             spi_cs_n = 1'b1;
             #20;
@@ -736,14 +840,22 @@ module tb_synth_top;
                     else
                         wait_until_samples(expect_samples);
                 end else if (tok == "Q") begin
-                    spi_read_status(qword);
+                    block = (ndig(line, p0, 2) > 0) ? dec_at(line, p0, 2) : 32;
+                    if (block < 32 || block > 47) begin
+                        $display("FAIL tb_synth_top (invalid Q length %0d)", block);
+                        $finish;
+                    end
+                    spi_read_status(block, qword);
                     // as-built: a read returns the word latched at the end
                     // of the PREVIOUS transaction, so the first one after
                     // pad reset is 0x0000_0000 (miso_sh reset value); the
                     // protocol expectations are asserted by the python gate
                     if (qword[31:24] != 8'hD7 || qword[23:20] != 4'h1)
                         $display("WARN tb_synth_top (qread 0x%08x pre-protocol or pre-write)", qword);
-                    $fwrite(mfd, "qread 0x%08x\n", qword);
+                    if (block == 32)
+                        $fwrite(mfd, "qread 0x%08x\n", qword);
+                    else
+                        $fwrite(mfd, "qextended %0d 0x%08x\n", block, qword);
                 end else if (tok == "X") begin
                     // X <sec:1> <addr:2> <data:8> <nbits>: truncated F=1
                     // frame (bits 0..nbits-1 only, MSB first)
@@ -770,6 +882,23 @@ module tb_synth_top;
                     addr = chex(line, p0, pd, 2);
                     data = chex(line, p0, pd + 3, 8);
                     spi_burst_fast(block, vdec, addr[7:0], data[31:0]);
+                end else if (tok == "G") begin
+                    // G <n>: wait until frame_now >= value now + n
+                    vdec = dec_at(line, p0, 2);
+                    wait_until_frame(frame_now + vdec);
+                end else if (tok == "U") begin
+                    // U <sec:1> <addr:2> <data:8>: write frame + status
+                    // clocks in one CS window (see spi_write_read)
+                    pd = 2;
+                    vdec = chex(line, p0, pd, 1);
+                    pd = pd + 2;
+                    addr = chex(line, p0, pd, 2);
+                    data = chex(line, p0, pd + 3, 8);
+                    spi_write_read(vdec[0], addr[7:0], data[31:0], qword, ack_word);
+                    $fwrite(mfd, "uread 0x%08x\n", qword);
+                    $fwrite(mfd, "uack 0x%08x\n", ack_word);
+                end else if (tok == "K") begin
+                    k_armed = 1'b1;
                 end else if (tok == "Z") begin
                     vdec = dec_at(line, p0, 2);
                     rst_n = 1'b0;
@@ -791,7 +920,7 @@ module tb_synth_top;
         // ---- final status word (pin-truth), then meta ----
         // as-built: this is the word latched at the end of the previous
         // transaction (lenient here; python asserts the exact expectation)
-        spi_read_status(qword);
+        spi_read_status(32, qword);
         if (qword[31:24] != 8'hD7 || qword[23:20] != 4'h1)
             $display("WARN tb_synth_top (final qread 0x%08x)", qword);
         $fwrite(mfd, "qread 0x%08x\n", qword);

@@ -1448,11 +1448,9 @@ class RtlExactCheckTests(unittest.TestCase):
     stamp's bounded 2,000-character output tail.
     """
 
-    # evidence/t1-functional/report.json as committed at 69f0464 and named
-    # by the issue; the registration was stamped against exactly these
-    # bytes and the read-only check must never rewrite them.
+    # DR-0016's committed Icarus report. The capability check is read-only.
     BASELINE_REPORT_SHA256 = (
-        "724f1dbeff16d182bbf772dde3c6c7a7f6d13d8cc9d2281d03a7db1e1a379851"
+        "b22f0264f1b9fd2cf35ef627defc9c3d33304062f01493c9f53a9e6ca1f9aa0d"
     )
     STAMP = REPO / "evidence" / "capabilities" / "rtl-exact.json"
     GLITCH = (
@@ -1538,7 +1536,7 @@ class RtlExactCheckTests(unittest.TestCase):
             self.assertIn(tool, check.inputs)
         covered = set(node["covered_inputs"])
         for pin in (
-            "docs/decision-records/0012-exp-term-width-core-refreeze.md",
+            "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
             "evidence/t1-functional/request.json",
             "evidence/t1-functional/report.json",
             "rtl/dx7_core.v",
@@ -1616,11 +1614,11 @@ class RtlExactCheckTests(unittest.TestCase):
         self.assertEqual(provenance["not_graded"]["status"], "NOT_RUN")
         self.assertEqual(self.committed["skipped_count"], 0)
         self.assertTrue(all(t["status"] == "passed" for t in self.committed["tests"]))
-        # the tree still is the DR-0012 pin the baseline names
+        # the tree still is the DR-0016 pin the baseline names
         self.assertEqual(provenance["rtl_sha256"], self.hashes)
-        self.assertTrue(provenance["dr0012_pin_matches"])
+        self.assertTrue(provenance["dr0016_pin_matches"])
         self.assertEqual(
-            self.fv.dr12_pin(self.fv.DR12.read_text(encoding="utf-8")),
+            self.fv.core_pin(self.fv.CORE_DECISION.read_text(encoding="utf-8")),
             {k: self.hashes[k] for k in self.fv.RTL_PIN},
         )
 
@@ -2030,7 +2028,7 @@ class RtlExactCheckTests(unittest.TestCase):
                 "tools/fv_cocotb_dx7_core.py",
                 "reference/release/vectors/alg4-fb0.f32",
                 "evidence/h07-core/stress/stress-sum16.seg0.i32",
-                "docs/decision-records/0012-exp-term-width-core-refreeze.md",
+                "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
             ):
                 with self.subTest(changed=relative):
                     path = root / relative

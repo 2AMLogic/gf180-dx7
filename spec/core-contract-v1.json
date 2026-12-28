@@ -1,15 +1,26 @@
 {
   "contract": "gf180-dx7 core interface/schedule contract",
+
   "version": 1,
+
   "frozen": "2026-09-20",
-  "amended": "2026-11-26",
+
+  "amended": "2026-12-27",
+
   "issue": 25,
-  "amendment_issue": 339,
+
+  "amendment_issue": 350,
+
   "planning_id": "H03",
+
   "companion_document": "docs/CONTRACT-CORE-v1.md",
+
   "adoption_record": "docs/decision-records/0008-core-schedule-contract.md",
-  "amendment_record": "docs/decision-records/0015-h03-admission-budget-reconciliation.md",
+
+  "amendment_record": "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
+
   "product_contract": "spec/contract-v1.json",
+
   "numeric_profile": "spec/numeric-profile-v1.json",
 
   "claims_boundary": "paper schedulability and wire/host admission accounting of the core interface and per-frame schedule, plus measured RTL event-admission probe observations on exercised 24.576 MHz cases only; all-input RTL deadline is NO_VERDICT, 12.288 MHz RTL execution is NOT_RUN, and no synthesis/timing/fit, original-DX7 fidelity, or audibility claim is made (DEC-001, DEC-013, DEC-024)",
@@ -40,7 +51,7 @@
     "h03_admission_probe": {
       "rtl_core": {
         "path": "rtl/dx7_core.v",
-        "sha256": "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa"
+        "sha256": "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876"
       },
       "host_module": {
         "path": "src/gf180_dx7/host.py",
@@ -48,11 +59,11 @@
       },
       "testbench": {
         "path": "evidence/h03-event-admission/tb_event_admission.sv",
-        "sha256": "3171607fc0a8795780ce67cfd43ac521fcdc11a58654492c0c8ca5dd92e9d0e9"
+        "sha256": "fe0c72fc4365f014ceaf4d9f8544ac4ebf82fda51e245961734df35f4314d30f"
       },
       "probe_results": {
         "path": "evidence/h03-event-admission/results.json",
-        "sha256": "5821c5a6422e3111afb399a6df5a57216055e9f30a05a117f2627fe4609b30a6"
+        "sha256": "b1de961348fb3c5dc03364aca23d231e2105dc04f0e3492b0bb5ba57c7566c4e"
       }
     }
   },
@@ -186,12 +197,13 @@
         "unit_clks": 224,
         "unit_class": "derived_estimate",
         "unit_basis": "16-clk steal scan + 6 ops x ~14 clk derivation + 6 x 8 clk basepitch + 12 clk init, rounded up to 224; host-side float math is off-frame per NUM-008 (DEC-010 boundary)",
-        "count_12m288": 98,
-        "count_24m576": 194,
-        "count_basis": "98 occupied strikes in the 12.288 MHz paper window. At 24.576 MHz frame 4 of carry_cc123_337 completes 194 strikes plus the CC123 priced below. Both are witnesses. The tight mixed-event maximum is unresolved.",
-        "clocks_12m288": 21952,
-        "clocks_24m576": 43456,
-        "dec_ids": ["DEC-003", "DEC-010", "DEC-014", "DEC-015", "DEC-016", "DEC-017", "DEC-023"]
+        "count_12m288": 85,
+        "count_24m576": 168,
+        "count_basis": "At 12.288 MHz a clean prior frame admits at most 85 events. At 24.576 MHz carry_replenish_337 frame 4 applies 168 occupied strikes.",
+        "clocks_12m288": 19040,
+        "clocks_24m576": 37632,
+        "dec_ids": ["DEC-003", "DEC-010", "DEC-014", "DEC-015", "DEC-016", "DEC-017", "DEC-023"],
+        "basis": "the frame's commit set: bounded by the 168-entry evq and, from a non-overrunning prior frame, by the previous frame's admissions (1 + floor((W-1)/194) = 85 at 12.288 MHz); DR-0016 removed the mid-pop replenishment that DR-0015 priced as 98 / 194"
       },
       {
         "id": "note_off_application",
@@ -211,11 +223,12 @@
         "unit_class": "derived_estimate",
         "unit_basis": "chip receives frozen integer scale factors (float-gated math stays host-side, NUM-008); per-note dirty marking",
         "count_12m288": 0,
-        "count_24m576": 1,
-        "count_basis": "One CC123 in frame 4 of carry_cc123_337 extends service long enough for an additional pop. The 12.288 MHz paper witness uses only note-ons.",
+        "count_24m576": 0,
+        "count_basis": "One CC123 in frame 4 of carry_cc123_337 replaces one note-on in its opening commit set. The 12.288 MHz paper witness uses only note-ons.",
         "clocks_12m288": 0,
-        "clocks_24m576": 32,
-        "dec_ids": ["DEC-006", "DEC-014"]
+        "clocks_24m576": 0,
+        "dec_ids": ["DEC-006", "DEC-014"],
+        "basis": "0 in the worst-case frame: a controller pop costs 32 clk against a note-on's 224, so the costliest 168-entry commit set is all note-ons; the measured mixed frame (167 note-ons + CC123) is retained as a second witness"
       },
       {
         "id": "patch_commit",
@@ -276,24 +289,35 @@
       }
     ],
     "required_row_ids": [
-      "op_evals", "env_steps", "freq_updates", "pitch_eg_steps", "lfo_frame",
-      "pitch_mod_application", "amp_mod_application", "control_tail_commits",
-      "note_on_application", "note_off_application", "controller_events",
-      "patch_commit", "mix_convert", "i2s_loads", "write_queue_drain",
+      "op_evals",
+      "env_steps",
+      "freq_updates",
+      "pitch_eg_steps",
+      "lfo_frame",
+      "pitch_mod_application",
+      "amp_mod_application",
+      "control_tail_commits",
+      "note_on_application",
+      "note_off_application",
+      "controller_events",
+      "patch_commit",
+      "mix_convert",
+      "i2s_loads",
+      "write_queue_drain",
       "frame_controller_overhead"
     ],
     "totals": {
-      "clocks_12m288": 34349,
+      "clocks_12m288": 31437,
       "frame_clks_12m288": 16384,
-      "utilization_12m288": 2.09649658203125,
-      "margin_12m288": -17965,
+      "utilization_12m288": 1.91876220703125,
+      "margin_12m288": -15053,
       "verdict_12m288": "FAIL",
-      "clocks_24m576": 55969,
+      "clocks_24m576": 50113,
       "frame_clks_24m576": 32768,
-      "utilization_24m576": 1.708038330078125,
-      "margin_24m576": -23201,
+      "utilization_24m576": 1.529327392578125,
+      "margin_24m576": -17345,
       "verdict_24m576": "FAIL",
-      "headline": "12.288 MHz DOES NOT close the worst case. The 98-strike paper witness with H03 reserves needs 34,349 clocks against 16,384. The 24.576 MHz design point FAILS all-admissible raw-wire planning. The 194 strikes and one CC123 need 43,488 event clocks alone, or 55,969 with the non-event reserves (margin -23,201). The tight mixed-event maximum is unresolved at both clocks.",
+      "headline": "12.288 MHz DOES NOT close the worst case. The 85-note-on commit set with H03 reserves needs 31,437 clocks against 16,384. The 24.576 MHz design point FAILS all-admissible raw-wire planning: the 168-entry commit set alone needs 37,632 event clocks, or 50,113 with the non-event reserves (margin -17,345). Since DR-0016 the frame's commit set is bounded by the 168-entry event queue, so the all-note-on set is the costliest measured mix; the exhaustive all-input WCET remains NO_VERDICT.",
       "family_calibration": "parasynth monosynth ~154/256 clk/frame (~60%, average-case measured; its worst-case bursts are why average arguments fail), ladder filter 24 cycles/channel x 8 = 192/256 (75%, practical ceiling datapoint); quoted as family calibration, never transferred as a budget (D01 section 2)"
     },
     "historical_regression_vector": {
@@ -352,67 +376,64 @@
       },
       "full_opening_queue_with_drain_and_commit": {
         "note_on_12m288": 85,
-        "clocks_12m288": 31437,
-        "margin_12m288": -15053,
+        "clocks_12m288": 31436,
+        "margin_12m288": -15052,
         "verdict_12m288": "FAIL",
         "note_on_24m576": 168,
         "clocks_24m576": 50113,
         "margin_24m576": -17345,
         "verdict_24m576": "FAIL"
       },
-      "all_note_on_carry_witness": {
-        "basis": "26-clock occupied strikes only, with one reserved commit and arbitrary-phase drain allowance in the planning totals. The 12.288 MHz window is analytical.",
+      "mixed_cc123_frame_4": {
+        "run_id": "carry_cc123_337",
+        "frame": 4,
+        "pops_noteon": 167,
+        "pops_cc123": 1,
+        "event_clks": 37440,
+        "drains": 169,
+        "commits": 0,
+        "clocks_24m576": 49857,
+        "margin_24m576": -17089
+      },
+      "unresolved_paper_conservation_upper_bound": {
+        "basis": "under H03's derived_estimate 224 clk/note-on the paper bound no longer needs the RTL's 26-clk strike time: the commit set is the queue occupancy at the tick, bounded by EVQ_DEPTH (168) and, from a non-overrunning prior frame, by the previous frame's admissions (85 at 12.288 MHz, so a full evq is unreachable there under compliant SCK). The pre-#350 337-entry (168 + 169) bound assumed mid-frame replenishment and is superseded",
+        "max_queued_note_ons_12m288_clean_prior": 85,
+        "clocks_12m288_clean_prior": 31437,
+        "margin_12m288_clean_prior": -15053,
+        "max_queued_note_ons_24m576": 168,
+        "clocks_24m576": 50113,
+        "margin_24m576": -17345,
+        "verdict_12m288": "FAIL",
+        "verdict_24m576": "FAIL"
+      },
+      "all_note_on_commit_set_witness": {
+        "basis": "DR-0016 commit set: F_EVPOP applies exactly the occupancy captured at the tick; no mid-pop replenishment. Pricing includes one reserved commit and the drains in each witness. At 12.288 MHz, completions at 1 + 194*k across two adjacent frames admit 85 then 84. The independent planning bound reserves 85 drains. The 24.576 MHz counts come from carry_replenish_337 frame 4.",
         "12m288": {
           "skid_open": 0,
           "evq_open": 85,
           "completions": 84,
           "evq_admitted": 84,
           "evq_rejected": 0,
-          "pops_noteon": 98,
-          "evq_close": 71,
+          "pops_noteon": 85,
+          "evq_close": 84,
           "skid_close": 0,
-          "clocks": 34349,
-          "margin": -17965,
+          "clocks": 31436,
+          "margin": -15052,
           "verdict": "FAIL"
         },
         "24m576": {
           "skid_open": 0,
           "evq_open": 168,
           "completions": 169,
-          "evq_admitted": 169,
-          "evq_rejected": 0,
-          "pops_noteon": 194,
-          "evq_close": 143,
+          "evq_admitted": 168,
+          "evq_rejected": 1,
+          "pops_noteon": 168,
+          "evq_close": 168,
           "skid_close": 0,
-          "clocks": 55937,
-          "margin": -23169,
+          "clocks": 50113,
+          "margin": -17345,
           "verdict": "FAIL"
         }
-      },
-      "mixed_cc123_frame_4": {
-        "run_id": "carry_cc123_337",
-        "frame": 4,
-        "pops_noteon": 194,
-        "pops_cc123": 1,
-        "event_clks": 43488,
-        "drains": 169,
-        "commits": 0,
-        "clocks_24m576": 55905,
-        "margin_24m576": -23137
-      },
-      "unresolved_paper_conservation_upper_bound": {
-        "basis": "under H03's derived_estimate 224 clk/note-on (> 194 clk SPI spacing), service is slower than arrival so EVQ does not empty mid-frame; queue conservation Q_open + E_admitted bounds queued note-ons without assuming RTL's 26-clk strike time",
-        "max_queued_note_ons_12m288_clean_prior": 169,
-        "clocks_12m288_clean_prior": 50253,
-        "margin_12m288_clean_prior": -33869,
-        "max_queued_note_ons_12m288_full_evq": 253,
-        "clocks_12m288_full_evq": 69069,
-        "margin_12m288_full_evq": -52685,
-        "max_queued_note_ons_24m576": 337,
-        "clocks_24m576": 87969,
-        "margin_24m576": -55201,
-        "verdict_12m288": "FAIL",
-        "verdict_24m576": "FAIL"
       }
     },
     "supplied_host_pricing": {
@@ -428,8 +449,20 @@
       "historical_16_16_16_admitted_12m288": false,
       "historical_16_16_16_admitted_24m576": true,
       "single_frame_note_on_dominant": {
-        "12m288": {"note_on": 10, "note_off": 3, "writes": 83, "clocks": 14781, "margin": 1603},
-        "24m576": {"note_on": 20, "note_off": 7, "writes": 167, "clocks": 17297, "margin": 15471}
+        "12m288": {
+          "note_on": 10,
+          "note_off": 3,
+          "writes": 83,
+          "clocks": 14781,
+          "margin": 1603
+        },
+        "24m576": {
+          "note_on": 20,
+          "note_off": 7,
+          "writes": 167,
+          "clocks": 17297,
+          "margin": 15471
+        }
       },
       "single_frame_cost_maximizing": {
         "basis": "note_off costs 48 clk / 1 write vs note_on 224 clk / 8 writes = 28 clk/write and controller 32 clk / 1 write",
@@ -441,22 +474,17 @@
         "margin_24m576": 12271
       },
       "translated_note_off_carry_scenario": {
-        "basis": "two consecutive host write_cap note-off frames with 17-clk unmatched F_OFFFIND scan (83+8=91 pops @12.288; 167+16=183 pops @24.576)",
-        "pops_note_off_12m288": 91,
-        "evq_close_12m288": 75,
-        "clocks_12m288": 16765,
-        "margin_12m288": -381,
-        "pops_note_off_24m576": 183,
-        "evq_close_24m576": 150,
-        "clocks_24m576": 21265,
-        "margin_24m576": 11503,
-        "two_frame_conservation_bound_24m576": {
-          "pops_note_off": 334,
-          "clocks": 28513,
-          "margin": 4255
-        }
+        "basis": "Each frame applies the previous translated host frame's write_cap note-offs. Under sustained traffic the new admissions supply the following frame.",
+        "pops_note_off_12m288": 83,
+        "evq_close_12m288": 83,
+        "clocks_12m288": 16381,
+        "margin_12m288": 3,
+        "pops_note_off_24m576": 167,
+        "evq_close_24m576": 167,
+        "clocks_24m576": 20497,
+        "margin_24m576": 12271
       },
-      "translated_note_off_verdict_12m288": "FAIL",
+      "translated_note_off_verdict_12m288": "PASS",
       "translated_note_off_verdict_24m576": "PASS",
       "verdict_12m288": "NO_VERDICT",
       "verdict_24m576": "NO_VERDICT"
@@ -477,13 +505,13 @@
       "op_bank_writes": 6144,
       "note_bank_writes": 1024,
       "control_tail_writes": 112,
-      "event_application_writes": 1358,
-      "total_all_note_on_witness": 8638,
+      "event_application_writes": 1176,
+      "total_all_note_on_witness": 8456,
       "historical_16_16_16_event_writes": 48,
       "historical_16_16_16_total": 7328,
       "supply_24m576": 32768,
       "supply_12m288": 16384,
-      "verdict": "the all-note-on witness fits the single W port at 194 strikes x 7 slot writes = 1,358 event writes (total 8,638 < 16,384 < 32,768)"
+      "verdict": "the all-note-on witness fits the single W port at 168 strikes x 7 slot writes = 1,176 event writes (total 8,456 < 16,384 < 32,768)"
     },
     "measured_anchor": "H02 mapped 38,781 flops = 38,336 replicated + 444 patch + 1 obs, 4.115 mm2 all-in on the probe structure; bounded finding: the 16-note state cannot be all-register in a quarter slot (owner architecture decision pending, H02 section 6) - this contract assumes the flop organization and does not resolve the area finding"
   },
@@ -519,14 +547,15 @@
     "rtl_occupied_strike_clks": 26,
     "queue_depth_derivation": "worst admissible arrival = 1 write per 194 core clocks (SCK = f_core/4, 48-bit frame + 2-cycle CS gap); skid drain = 1 write/clk keeps skid_cnt <= 1 (skid overflow impossible at compliant SCK), carrying at most 1 write across a frame boundary; however, half-open frame [0, W) admits up to 1 + floor((W - 1)/194) = 85 / 169 completions, so a 169th SEC=0 write into an unpopped 168-entry evq sets OVERFLOW at the evq stage (DR-0015)",
     "overflow_policy": "explicit rejection per DEC-014: the overflow flag is sticky, reported in the status word, cleared on read; a dropped write is a contract defect (the host retries); silent drops and silent deferral are forbidden (DEC-014)",
-    "commit_boundary": "an event received during frame N is applied before the first sample of frame N+1 (DEC-014 + NUM-011; identical to the pinned oracle's event_to_block_policy)",
-    "rtl_conformance_gaps": {
-      "commit_boundary": "FAIL. F_EVPOP drains until empty. Frame 4 of carry_replenish_337 pops 194 strikes from 168 opening entries, applying 26 same-frame arrivals early.",
-      "overflow_policy": "FAIL (H08 F-OVF-1). The RTL rejects a full-queue write and holds OVERFLOW through status reads until pad reset."
-    },
-    "worst_burst": "Tight mixed-event maximum unresolved at both clocks. See raw_wire_witnesses for the 98-strike paper example and the 24.576 MHz frame with 194 strikes and one CC123.",
+    "commit_boundary": "an event received during frame N is applied before the first sample of frame N+1 (DEC-014 + NUM-011; identical to the pinned oracle's event_to_block_policy). As-built definition (DR-0016, #350): the frame's commit set is the accepted writes through the synchronized 48th SCK rising edge on the tick, i.e. every SEC=0 write whose SPI completion fell in the closing frame -- including an on-tick write that moves to skid during F_COMMIT and enters evq one clock later -- and F_EVPOP applies exactly that set; a completion one clock after the tick or later waits for the next frame tick, and the read pointer never advances without applying a pop",
+    "worst_burst": "The largest note-on commit sets are 85 (12.288 MHz, clean prior frame) and 168 (24.576 MHz). The all-input RTL deadline remains NO_VERDICT.",
     "never_silent": "every accepted event appears in the block-level event-application trace (N08 manifest traces); a stolen/rejected event is surfaced in status/trace metadata (DEC-017)",
-    "dec_ids": ["DEC-006", "DEC-010", "DEC-014", "DEC-015", "DEC-016", "DEC-017", "DEC-018", "DEC-023"]
+    "dec_ids": ["DEC-006", "DEC-010", "DEC-014", "DEC-015", "DEC-016", "DEC-017", "DEC-018", "DEC-023"],
+    "rtl_conformance": {
+      "commit_boundary": "PASS (DR-0016, #350; evidence/h03-event-admission/results.json commit_boundary_exercised_24m576). 13 Verilator 5.050 probes at 24.576 MHz: no accepted same-frame arrival is applied in its own frame (frame 4 of carry_replenish_337 spends exactly its 168-entry commit set; the former 194 = 168 + 26 early pops is gone), and four tick_edge cases (completion one clock before / on / one clock after frame_tick, and during the drain of a full set) show the first differing compute sample against a control core at sample 0 of the following frame. Negative control -DH03_MUTATE_DRAIN_UNTIL_EMPTY fails the boundary assertion.",
+      "overflow_policy": "PASS (DR-0016, #350; evidence/h08-pin/runs/inj-ovf, inj-ovf-combined). A 40-clock F=0 poll returns and preserves a set OVERFLOW; the next 32-clock status read returns 1 and the following read returns 0 without pad reset; a second drop reads 1 again; a rejected write retried by the host is applied exactly once; a drop coincident with (or during) the consuming status read survives it and reads 1 in the next response; pad reset and FRESH re-arm are independent. Negative control -DH08_MUTATE_OVF_RESET_ONLY fails the clear-on-read assertion."
+    },
+    "status_read_definition": "The host samples the previous CS-release status snapshot on MISO on physical SCK rising edges 1 through 32 after CS assertion, including at SCK = f_core/4 with two core clocks per half-period. In a combined 48-bit write plus 32-clock acknowledgement, save this word during the write. MISO shifts zero on clocks 49 through 80. CS release acknowledges the saved word if exactly 32 SCK rising edges have elapsed since CS assertion or the last complete word and the first of those bits was F=0. A standalone 48-bit write preserves OVERFLOW. A drop during the transaction or on CS release stays set in the next snapshot."
   },
 
   "status_word": {
@@ -598,7 +627,14 @@
       "clock": "core clock, control-tail window",
       "reset": "synchronous; envelopes parked at the DEC-021/N01 floor state",
       "handshake": "tail_start/tail_done to the frame controller",
-      "conformance_vectors": ["bd-fast-release", "bd-slow-rate3", "bd-delayed-attack", "bd-nonzero-final", "ev-sustain-pedal", "ev-retrigger"],
+      "conformance_vectors": [
+        "bd-fast-release",
+        "bd-slow-rate3",
+        "bd-delayed-attack",
+        "bd-nonzero-final",
+        "ev-sustain-pedal",
+        "ev-retrigger"
+      ],
       "conformance_oracle": "N08 vectors sha256-exact; sr_multiplier +-1 control retained from N03"
     },
     {
@@ -607,7 +643,28 @@
       "clock": "core clock, control-tail window",
       "reset": "synchronous; LFO phase per DEC-020/DEC-011 declared init",
       "handshake": "params_valid from state banks; freq/gain outputs committed before go",
-      "conformance_vectors": ["ev-pitch-bend-up", "ev-pitch-bend-down", "ev-pitch-bend-center", "perf-transpose-12", "lfo-pm-sens7", "lfo-wave1", "lfo-wave5", "lfo-delay99", "ampmod-ams3", "peg-up", "kbd-right-c3", "bd-coarse0", "bd-coarse31", "bd-detune0", "bd-detune14", "bd-fine99", "bd-rs3", "vel-kvs7-30", "vel-kvs0-127", "osc-keysync0"],
+      "conformance_vectors": [
+        "ev-pitch-bend-up",
+        "ev-pitch-bend-down",
+        "ev-pitch-bend-center",
+        "perf-transpose-12",
+        "lfo-pm-sens7",
+        "lfo-wave1",
+        "lfo-wave5",
+        "lfo-delay99",
+        "ampmod-ams3",
+        "peg-up",
+        "kbd-right-c3",
+        "bd-coarse0",
+        "bd-coarse31",
+        "bd-detune0",
+        "bd-detune14",
+        "bd-fine99",
+        "bd-rs3",
+        "vel-kvs7-30",
+        "vel-kvs0-127",
+        "osc-keysync0"
+      ],
       "conformance_oracle": "N08 vectors sha256-exact (event alignment per NUM-011)"
     },
     {
@@ -616,7 +673,17 @@
       "clock": "core clock (wiring + compares; no per-eval clock cost beyond op_evals)",
       "reset": "synchronous; fb history cleared",
       "handshake": "per-eval in/out with the op pipeline",
-      "conformance_vectors": ["alg-05", "alg-16", "alg-31", "alg4-fb0", "alg4-fb3", "alg4-fb7", "alg6-fb0", "alg6-fb3", "alg6-fb7"],
+      "conformance_vectors": [
+        "alg-05",
+        "alg-16",
+        "alg-31",
+        "alg4-fb0",
+        "alg4-fb3",
+        "alg4-fb7",
+        "alg6-fb0",
+        "alg6-fb3",
+        "alg6-fb7"
+      ],
       "conformance_oracle": "N08 vectors sha256-exact; broken_feedback mutation control retained (N08 mutation battery)"
     },
     {
@@ -649,13 +716,13 @@
   ],
 
   "evidence_disposition": {
-    "amendment_record": "docs/decision-records/0015-h03-admission-budget-reconciliation.md",
+    "amendment_record": "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
     "planning_verdicts": {
       "12m288_all_admissible_raw_wire": "FAIL",
       "24m576_all_admissible_raw_wire": "FAIL",
       "12m288_supplied_host": "NO_VERDICT",
       "24m576_supplied_host": "NO_VERDICT",
-      "12m288_translated_note_off_scenario": "FAIL",
+      "12m288_translated_note_off_scenario": "PASS",
       "24m576_translated_note_off_scenario": "PASS",
       "12m288_historical_16_16_16": "FAIL",
       "24m576_historical_16_16_16": "PASS"
@@ -663,12 +730,22 @@
     "rtl_measured": {
       "probe_results_path": "evidence/h03-event-admission/results.json",
       "24m576_exercised_probes": "PASS",
-      "24m576_max_busy_clks_exercised": 8290,
+      "24m576_max_busy_clks_exercised": 7588,
       "24m576_overrun_exercised": 0,
       "24m576_overflow_stage": "event_queue",
       "24m576_all_admissible_deadline": "NO_VERDICT",
       "12m288_rtl_deadline_and_overflow": "NOT_RUN",
-      "12m288_all_admissible_deadline": "NO_VERDICT"
+      "12m288_all_admissible_deadline": "NO_VERDICT",
+      "24m576_commit_boundary_exercised": "PASS",
+      "24m576_commit_boundary_negative_control": "PASS",
+      "24m576_overflow_clear_on_read": "PASS",
+      "24m576_probes_exercised": 13
+    },
+    "h07_conformance": {
+      "report": "evidence/h07-core/results-dr0012-p2.json",
+      "report_rtl_sha256": "45696e3e7f6c9362b7774f99b4ccd14f03363a8dba408d423891ff157a0ec46e",
+      "current_rtl_sha256": "86cf92a74fe71059af77b5a745281bad1970ee52edc8ee8462f78743f59ddcfa",
+      "status": "STALE"
     },
     "stale_evidence": [
       {
@@ -680,16 +757,27 @@
           "evidence/h07-core/stress/manifest.json"
         ],
         "status": "STALE",
-        "scope": "STALE as worst-frame H03 schedule-completeness and burst-bound evidence (H07 stress-burst exercises 167 host-encoded writes under the superseded 168 whole-period bound, not 169 arbitrary-phase completions or 194 raw-wire EA_NOTEON strikes); RTL-vs-frozen-model PCM bit-exactness on H07's 34 vectors is unaffected"
+        "scope": "STALE as worst-frame H03 schedule-completeness and burst-bound evidence (H07 stress-burst exercises 167 host-encoded writes under the superseded 168 whole-period bound, not 169 arbitrary-phase completions or 194 raw-wire EA_NOTEON strikes); the DR-0012 PCM agreement is evidence for that source pin"
       },
       {
         "id": "h08_pin_burst_bound",
+        "artifacts": ["docs/H08-PIN.md", "tests/test_h08.py"],
+        "status": "STALE",
+        "scope": "STALE where citing H03 section 4.2's 168-period bound as impossible-to-overflow across compliant SPI bursts (a 169th SEC=0 write into an unpopped 168-entry evq sets sticky OVERFLOW at the evq stage); the historical pin-vs-flat and corrupted-frame runs establish results on their recorded source pin"
+      },
+      {
+        "id": "core_refreeze_f33cecbd_evidence",
         "artifacts": [
-          "docs/H08-PIN.md",
-          "tests/test_h08.py"
+          "evidence/h10-gf180/bundle.json",
+          "docs/H10-GF180-FEASIBILITY.md",
+          "evidence/h07-core/synth_report.json",
+          "evidence/issue-98-exp-refreeze/",
+          "evidence/h07-core/runs/",
+          "evidence/h08-pin/runs/*-fb*/",
+          "evidence/h08-pin/runs/bd-*"
         ],
         "status": "STALE",
-        "scope": "STALE where citing H03 section 4.2's 168-period bound as impossible-to-overflow across compliant SPI bursts (a 169th SEC=0 write into an unpopped 168-entry evq sets sticky OVERFLOW at the evq stage); pin-vs-flat equivalence on the 11 committed vectors and corrupted-frame controls stand on unchanged RTL bytes"
+        "scope": "Prior-pin full H07 conformance and synthesis, H10 synthesis, cone LEC and mapped census remain STALE. The current Icarus report passes 23 selected windows (85,952 sample comparisons), with eleven ungraded cases NOT_RUN. Both current-pin negative-control reports detect divergence. Four current-pin H07 stress cases pass. The separate rtl-exact stamp must bind the current clean report and core before citing its check result. Consult that stamp and H08 run summary for their individual coverage."
       }
     ]
   },
@@ -699,5 +787,7 @@
     "artifact_drift": "drift of any hash in depends_on (N08 bundle, numeric profile, H01/H02 evidence, H03 SPI admission probe) fails tools/h03_budget_check.py and marks every H03-derived budget STALE until re-derived from the new artifacts",
     "clock_change": "changing the design point or the fallback verdict requires a new DR (owner sign-off item); polyphony (DEC-003) and reference budgets are never relaxation knobs",
     "negative_control": "a budget that closes only by removing or shrinking worst-burst rows, restoring whole-period 84/168 drain counts, or claiming all-mixes PASS at 24.576 MHz fails the checker"
-  }
+  },
+
+  "prior_amendment_record": "docs/decision-records/0015-h03-admission-budget-reconciliation.md"
 }

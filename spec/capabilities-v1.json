@@ -368,7 +368,7 @@
       "prereqs": ["rtl-core"],
       "covered_inputs": [
         "corpus/dev32.json",
-        "docs/decision-records/0012-exp-term-width-core-refreeze.md",
+        "docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md",
         "evidence/h07-core/stress/manifest.json",
         "evidence/h07-core/stress/stress-burst.seg0.i32",
         "evidence/h07-core/stress/stress-patchcommit.seg0.i32",

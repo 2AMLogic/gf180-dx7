@@ -31,14 +31,19 @@ Covers, per the issue's acceptance:
 Stdlib only.
 """
 
+from contextlib import redirect_stderr
 import hashlib
+import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
+import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vlt_toolchain as VT  # noqa: E402
 
@@ -50,14 +55,16 @@ REPORT = os.path.join(REPO, "docs", "H08-PIN.md")
 CATALOG = os.path.join(REPO, "docs", "reuse", "catalog.json")
 BIN = os.path.join(REPO, "build", "h08", "simtbA.obj", "simtbA")
 
-# H07-pinned core: sha256 of the frozen dx7-core revision. Re-freezed twice
-# since the H08 evidence below was produced -- by DR-0011 (2026-09-24, H10
-# single-driver control merge) and by DR-0012 (2026-09-25, issue #98, the
-# exp_t3/t4/t5 term widths). That evidence stays as its historical record;
-# the pin here tracks the current frozen revision.
+# H07-pinned core: sha256 of the frozen dx7-core revision. Re-freezed three
+# times since the H08 evidence below was produced -- by DR-0011 (2026-09-24,
+# H10 single-driver control merge), by DR-0012 (2026-09-25, issue #98, the
+# exp_t3/t4/t5 term widths) and by DR-0016 (2026-12-27, issue #350, the
+# DEC-014 commit set and clear-on-read OVERFLOW). The pre-#350 matrix
+# evidence stays as its historical record (marked NOT re-run in
+# results/h08/summary.json); the pin here tracks the current revision.
 CORE_SHA = {
     "rtl/dx7_core.v":
-        "f33cecbd138aea2a869cb502dca9273b342c8f97be51c9a1e587f2eb4aba89fa",
+        "d26e8bad3efbb493e3494e15e86cf33492c75b478336f51cb62b68d132802876",
     "rtl/env_unit.v":
         "d91090cd473a4764179b87331b028dc2622e7677145e7519200fffca91f2aa28",
     "rtl/alg_router.v":
@@ -69,13 +76,19 @@ CORE_SHA = {
 CASES = ["dir-base", "alg4-fb0", "alg4-fb3", "alg4-fb7",
          "alg6-fb0", "alg6-fb3", "alg6-fb7",
          "bd-coarse0", "bd-coarse31", "bd-detune0", "bd-detune14"]
-INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-partial"]
+INJ = ["inj-trunc47", "inj-f0", "inj-freshctl", "inj-ovf", "inj-ovf-combined",
+       "inj-partial"]
 
 def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
+TRACE_KEYS = ("snap", "ovfrej", "evpop", "kinject", "uread", "uack", "qextended")
+
+
 def meta(path):
     m = {"qreads": []}
+    for k in TRACE_KEYS:
+        m[k + "s"] = []
     for line in open(path):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -83,6 +96,8 @@ def meta(path):
         k, _, v = line.partition(" ")
         if k == "qread":
             m["qreads"].append(v)
+        elif k in TRACE_KEYS:
+            m[k + "s"].append(v)
         else:
             m[k] = v
     return m
@@ -170,25 +185,80 @@ class TestH08Evidence(unittest.TestCase):
         self.assertEqual(bits(mf["qreads"][-1])["fresh"], 1)
         self.assertEqual(bits(mw["qreads"][-1])["fresh"], 0)
         self.assertEqual(mf.get("overrun"), "0")
-        # ovf: sticky set, cleared by pad reset
+        # ovf: DEC-014 lifecycle (issue #350) -- explicit rejection of an
+        # identifiable write, clear-on-read, second drop, retry applied
+        # exactly once, coincident drop visible next, pad-reset canary
         d = os.path.join(RUNS, "inj-ovf")
         mo = meta(os.path.join(d, "pin.meta"))
         st = [bits(q) for q in mo["qreads"]]
-        self.assertGreaterEqual(len(st), 7)
-        self.assertEqual(st[2]["ovf"], 1)
-        self.assertEqual(st[3]["ovf"], 1)
-        self.assertEqual(mo["qreads"][4], "0x00000000",
+        self.assertGreaterEqual(len(st), 13)
+        self.assertEqual(st[1]["fresh"], 1)
+        self.assertEqual(mo["qextendeds"], ["40 " + mo["qreads"][2]])
+        self.assertEqual(st[2]["ovf"], 1, "40-clock F=0 poll must preserve the forced drop")
+        self.assertEqual(st[3]["ovf"], 0, "OVERFLOW must clear on read")
+        self.assertEqual([s["ovf"] for s in st[4:6]], [0, 0])
+        self.assertEqual((st[6]["ovf"], st[7]["ovf"]), (1, 0), "second drop")
+        self.assertEqual([s["ovf"] for s in st[7:11]], [0, 0, 1, 0],
+                         "coincident drop visible in the next response")
+        self.assertEqual(mo["qreads"][11], "0x00000000",
                          "post-pad-reset canary (F-STA-1)")
-        for s in st[4:]:
-            self.assertEqual(s["ovf"], 0)
-        self.assertEqual(st[5]["fresh"], 1)
+        self.assertEqual(st[12]["fresh"], 1)
+        self.assertEqual(st[12]["ovf"], 0)
         self.assertEqual(mo.get("overrun"), "0")
+        self.assertEqual(len(mo["kinjects"]), 1)
+        self.assertEqual([t.split()[0:2] for t in mo["ovfrejs"]
+                          if t.startswith("00 00006464")], [["00", "00006464"]])
+        self.assertEqual([t.split()[0:2] for t in mo["evpops"]
+                          if t.startswith("00 00006464")], [["00", "00006464"]],
+                         "the retried write applies exactly once")
+        snaps = [[int(x) for x in t.split()[1:5]] for t in mo["snaps"]]
+        self.assertTrue([x for x in snaps if x == [1, 0, 1, 0]],
+                        "a consume snapshot (set -> consumed at a read end)")
+        self.assertTrue([x for x in snaps if x == [0, 1, 1, 1]],
+                        "the coincident set+consume snapshot")
+        self.assertFalse([x for x in snaps if x[0] == 1 and x[1] == 0 and x[2] == 0],
+                         "no write transaction consumes OVERFLOW")
+        # the reset-only control must fail the clear-on-read assertion
+        mc = meta(os.path.join(d, "control-reset-only", "pin.meta"))
+        self.assertEqual(bits(mc["qreads"][3])["ovf"], 1)
+        # ovf-combined: a drop inside the consuming window survives it
+        d = os.path.join(RUNS, "inj-ovf-combined")
+        mu = meta(os.path.join(d, "pin.meta"))
+        self.assertEqual(mu["ureads"], ["0xd7140001", "0xd7160001"],
+                         "write clocks 1–32 report the prior snapshot")
+        self.assertEqual(mu["uacks"], ["0x00000000", "0x00000000"],
+                         "acknowledgement clocks 49–80 shift zero")
+        self.assertEqual(mu["qreads"][2:5], ["0xd7120001", "0xd7100001", "0xd7100001"])
+        self.assertEqual([t.split()[:2] for t in mu["ovfrejs"]],
+                         [["00", "00006465"], ["00", "00006466"]])
         # partial: pin==flat for the partial vector, != full stream
         d = os.path.join(RUNS, "inj-partial")
         self.assertEqual(cmp16(os.path.join(d, "pin.i32"),
                                os.path.join(d, "flat.i32")), -1)
         self.assertNotEqual(cmp16(os.path.join(d, "pin.i32"),
                                   os.path.join(d, "full-pin.i32")), -1)
+
+    def test_omitted_case_with_previous_overrun_is_not_run(self):
+        from tools import h08_pin_check as runner
+        prior = self.summary()
+        prior["runs"]["dir-base"]["pin_overrun"] = "1"
+        prior["runs"]["dir-base"]["refreshed_on_current_core"] = True
+        prior["runs"]["dir-base"]["core_sha256"] = runner.core_sha()
+        with tempfile.TemporaryDirectory() as tmp, (
+            mock.patch.multiple(runner, RES=tmp, OUT=os.path.join(tmp, "runs"),
+                                BLD=os.path.join(tmp, "build"))
+        ), mock.patch.object(sys, "argv", ["probe", "--cases", "", "--skip-inj", "--skip-build"]), (
+            mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="Verilator test"))
+        ):
+            path = os.path.join(tmp, "summary.json")
+            with open(path, "w") as f:
+                json.dump(prior, f)
+            self.assertEqual(runner.main(), 0)
+            with open(path) as f:
+                result = json.load(f)
+        row = next(v for v in result["verdicts"] if v["name"] == "case:dir-base")
+        self.assertEqual(row["status"], "NOT_RUN")
+        self.assertEqual(result["runs"]["dir-base"]["pin_overrun"], "1")
 
     def test_summary_verdicts(self):
         summ = self.summary()
@@ -206,12 +276,112 @@ class TestH08Evidence(unittest.TestCase):
         self.assertEqual(summ["iverilog_shadow"], "NOT_RUN")
         self.assertTrue(summ["iverilog_reason"], "NOT_RUN needs a reason")
 
+    def test_retained_injection_provenance(self):
+        summ = self.summary()
+        status = {v["name"]: v["status"] for v in summ["verdicts"]}
+        # ec4c406a is the producing revision for these retained artifacts.
+        original = "335599eae6aada90f45c5738cf79d70098bb3a6cf97437927fcbdec10abfc917"
+        for name in ("trunc47", "f0", "partial"):
+            row = summ["runs"]["inj-" + name]
+            if row["refreshed_on_current_core"]:
+                self.assertEqual(row["core_sha256"], summ["core_sha256"]["rtl/dx7_core.v"])
+            else:
+                self.assertEqual(status["inj:" + name], "NOT_RUN")
+                self.assertRegex(row["core_sha256"], r"^[0-9a-f]{64}$")
+                if row.get("source_commit") == "ec4c406ade89318597a0a13fad076f802d307898":
+                    self.assertEqual(row["core_sha256"], original)
+
     def test_report_anchors(self):
         txt = open(REPORT).read()
         for anchor in ("F-I2S-1", "F-I2S-2", "F-OVF-1", "F-STA-1",
                        "F-H07-STALE", "F-I2S-3",
                        "byte-identical", "NOT_RUN"):
             self.assertIn(anchor, txt, "missing report anchor: " + anchor)
+
+
+class TestH08Runner(unittest.TestCase):
+    def setUp(self):
+        from tools import h08_pin_check as runner
+        self.runner = runner
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = root / "runs"
+        self.res = root / "results"
+        # Historical PASS evidence intentionally exists at every published path.
+        shutil.copytree(RUNS, self.out)
+        self.res.mkdir()
+        self.summary = self.res / "summary.json"
+        shutil.copyfile(SUMMARY, self.summary)
+        self.enterContext(mock.patch.multiple(runner, OUT=str(self.out),
+                                              RES=str(self.res), BLD=str(root / "build")))
+
+    def run_with(self, *args):
+        with mock.patch.object(sys, "argv", ["probe", "--skip-build", *args]):
+            return self.runner.main()
+
+    def test_silent_clean_binaries_cannot_credit_a_previous_dir_base(self):
+        err = io.StringIO()
+        with mock.patch.multiple(self.runner, FLAT="/usr/bin/true", PIN="/usr/bin/true"), redirect_stderr(err):
+            self.assertEqual(self.run_with("--cases", "dir-base", "--skip-inj"), 1)
+        self.assertIn("dir-base/flat.i32: bench did not complete", err.getvalue())
+        self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_failed_control_cannot_reuse_a_passing_trace(self):
+        runner = self.runner
+        real_run = subprocess.run
+
+        def simulate(cmd, **kwargs):
+            control = cmd[0] == runner.PIN_CTL
+            if control and not writes_before_exit:
+                return real_run(cmd, **kwargs)
+            # Supply completed clean runs so execution reaches the failed mutant.
+            args = dict(arg[1:].split("=", 1) for arg in cmd[1:])
+            for key in ("actual", "meta"):
+                dest = Path(kwargs["cwd"]) / args[key]
+                self.assertFalse(dest.exists())
+                source = self.out / ("inj-ovf/control-reset-only" if control else dest.parent.name)
+                shutil.copyfile(source / dest.name, dest)
+            samples = (Path(kwargs["cwd"]) / args["actual"]).stat().st_size // 4
+            return subprocess.CompletedProcess(cmd, 1 if control else 0, f"DONE samples={samples}\n")
+
+        for writes_before_exit in (False, True):
+            with self.subTest(control_wrote_complete_files=writes_before_exit):
+                err = io.StringIO()
+                with mock.patch.object(runner, "PIN_CTL", "/usr/bin/false"), (
+                    mock.patch.object(subprocess, "run", side_effect=simulate)
+                ), redirect_stderr(err):
+                    self.assertEqual(self.run_with("--cases", "", "--skip-long-inj"), 1)
+                self.assertIn("control-reset-only/pin.i32: bench did not complete (exit 1)", err.getvalue())
+                self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_done_without_a_complete_sample_file_is_rejected(self):
+        def truncated_output(cmd, **kwargs):
+            args = dict(arg[1:].split("=", 1) for arg in cmd[1:])
+            root = Path(kwargs["cwd"])
+            (root / args["meta"]).write_text("samples 2\n")
+            (root / args["actual"]).write_bytes(bytes(4))
+            return subprocess.CompletedProcess(cmd, 0, "DONE samples=2\n")
+
+        err = io.StringIO()
+        with mock.patch.object(subprocess, "run", side_effect=truncated_output), redirect_stderr(err):
+            self.assertEqual(self.run_with("--cases", "dir-base", "--skip-inj"), 1)
+        self.assertIn("expected fresh metadata and 2 i32 samples", err.getvalue())
+        self.assertEqual(self.summary.read_bytes(), Path(SUMMARY).read_bytes())
+
+    def test_skipping_injections_preserves_the_actual_producing_pin(self):
+        prior = json.loads(self.summary.read_text())
+        # Model a later successful rerun of just f0 on a new pin.
+        prior["runs"]["inj-f0"] = {"core_sha256": self.runner.core_sha(),
+                                   "refreshed_on_current_core": True}
+        self.summary.write_text(json.dumps(prior))
+        with mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="Verilator test")):
+            self.assertEqual(self.run_with("--cases", "", "--skip-inj"), 0)
+        summ = json.loads(self.summary.read_text())
+        statuses = {v["name"]: v["status"] for v in summ["verdicts"]}
+        for name in ("trunc47", "f0", "partial"):
+            row = summ["runs"]["inj-" + name]
+            self.assertEqual(row["core_sha256"], prior["runs"]["inj-" + name]["core_sha256"])
+            self.assertFalse(row["refreshed_on_current_core"])
+            self.assertEqual(statuses["inj:" + name], "NOT_RUN")
 
 
 class TestH08Catalog(unittest.TestCase):
@@ -278,10 +448,10 @@ class TestH08LiveControls(unittest.TestCase):
         shutil.copy(vecfile, vf)
         a = os.path.join(outdir, tag + ".i32")
         m = os.path.join(outdir, tag + ".meta")
-        p = subprocess.run([BIN, "+vectors=" + tag + ".txt",
-                            "+actual=" + tag + ".i32", "+meta=" + tag + ".meta"],
+        p = subprocess.run([BIN, "+vectors=" + os.path.relpath(vf, REPO),
+                            "+actual=" + os.path.relpath(a, REPO), "+meta=" + os.path.relpath(m, REPO)],
                            capture_output=True, text=True, timeout=1800,
-                           cwd=outdir)
+                           cwd=REPO)
         self.assertEqual(p.returncode, 0, tag)
         self.assertNotRegex(p.stdout, r"FAIL tb_")
         return a, m, p.stdout
@@ -363,8 +533,13 @@ class TestH08LiveControls(unittest.TestCase):
         a, m, _ = self.runvec(os.path.join(d, "vec.txt"), out, "ovf")
         mm = meta(os.path.join(out, "ovf.meta"))
         st = [bits(q) for q in mm["qreads"]]
-        self.assertEqual(st[2]["ovf"], 1, "live: overflow must set")
-        self.assertEqual(st[4]["ovf"], 0, "live: pad reset must clear")
+        self.assertEqual(mm["qextendeds"], ["40 " + mm["qreads"][2]])
+        self.assertEqual(st[2]["ovf"], 1, "live: 40-clock F=0 poll must preserve overflow")
+        self.assertEqual(st[3]["ovf"], 0, "live: clear-on-read")
+        self.assertEqual(st[9]["ovf"], 1, "live: coincident drop visible next")
+        self.assertEqual(st[12]["ovf"], 0, "live: pad reset must clear")
+        self.assertEqual(mm["qreads"], meta(os.path.join(d, "pin.meta"))["qreads"],
+                         "live qread map must reproduce the committed one")
         self.assertEqual(mm.get("overrun"), "0")
 
 

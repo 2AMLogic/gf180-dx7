@@ -6,11 +6,9 @@ Covers, per the issue's acceptance:
     dev vectors respect the contracted 168-write burst bound, the golden
     loaders are hash-pinned to the frozen N08 release manifest, the stress
     goldens are byte-frozen and match a fresh model render;
-  - CONFORMANCE: the committed results file (two clean runs, artifact-hash
-    identical) is verified against the frozen N08 vectors and the current
-    RTL hashes; a live run is attempted only when the heavy-execution host
-    is reachable -- the skip reason names the ssh alias
-    (repo-remote-gf180-dx7), never silently passing;
+  - CONFORMANCE: the committed results file must cover the frozen vectors
+    in two artifact-identical runs. Its reported freshness must agree with
+    the three-file RTL fingerprint and the core contract's declared pin;
   - the four NEGATIVE CONTROLS, each of which must demonstrably FAIL the
     bit-exact compare on a small local golden vector (built and simulated
     locally; heavy-only in wall time, not in logic -- the pass/fail
@@ -561,38 +559,27 @@ class TestStripObsControl(unittest.TestCase):
 
 
 class TestConformanceEvidence(unittest.TestCase):
-    """The committed conformance results: frozen vectors, both runs
-    artifact-hash identical, current RTL.
-
-    RESULTS is newest-pin-first: a core refreeze adds its own re-certified
-    battery (DR-0012 / issue #98 added `results-dr0012-p2.json`) and the
-    earlier files stay as the historical record of the pins they measured.
-    The freshness assertion below is what makes the ordering safe -- the
-    file that is read must carry the CURRENT three-file fingerprint, so a
-    stale newest entry fails rather than silently standing in.
-    """
-
-    RESULTS = ("results-dr0012-p2.json", "results-verilog-accept.json")
+    """Verify the declared H07 verdict and the report that supports it."""
 
     def _load_results(self):
-        for name in self.RESULTS:
-            path = os.path.join(EVIDENCE, name)
-            if os.path.exists(path):
-                with open(path) as f:
-                    return name, json.load(f)
-        return None, None
+        with open(os.path.join(REPO, "spec", "core-contract-v1.json")) as source:
+            disposition = json.load(source)["evidence_disposition"]["h07_conformance"]
+        path = os.path.join(REPO, disposition["report"])
+        with open(path) as source:
+            return disposition, json.load(source)
+
+    def _assert_report_freshness(self, disposition, report_pin, current_pin):
+        self.assertEqual(disposition["current_rtl_sha256"], current_pin,
+                         "RTL moved beyond the H07 evidence disposition")
+        self.assertEqual(disposition["report_rtl_sha256"], report_pin,
+                         "report's RTL fingerprint differs from its disposition")
+        measured_status = "PASS" if report_pin == current_pin else "STALE"
+        self.assertEqual(disposition["status"], measured_status,
+                         "H07 conformance status must match the report's RTL pin")
 
     def test_two_clean_runs_artifact_hash_identical(self):
-        name, results = self._load_results()
-        if results is None:
-            if remote_reachable():
-                self.fail(
-                    f"NOT_RUN: heavy host {REMOTE_ALIAS} reachable but no "
-                    "committed conformance results -- run "
-                    "tools/h07_compare.py there and commit")
-            self.skipTest(
-                f"NOT_RUN (guarded skip): no committed conformance results "
-                f"and the heavy host ({REMOTE_ALIAS}) is unreachable")
+        disposition, results = self._load_results()
+        name = disposition["report"]
         dup = results.get("determinism_run2")
         self.assertIsNotNone(
             dup, f"{name} must embed the second clean run's hashes")
@@ -608,26 +595,31 @@ class TestConformanceEvidence(unittest.TestCase):
                                 f"{cid}: {lat['event']} outside the "
                                 "H03 4.5 window")
 
-    def test_results_match_frozen_vectors_and_current_rtl(self):
-        name, results = self._load_results()
-        if results is None:
-            self.skipTest(
-                f"NOT_RUN (guarded skip): no committed results; heavy host "
-                f"is {REMOTE_ALIAS}")
-        with open(MANIFEST) as f:
-            manifest = json.load(f)
-        vec = manifest["covered"]["vectors"]
-        dev = {c["id"] for c in manifest["covered"]["cases"]
-               if c["set"] == "dev"}
-        for cid in dev:
-            self.assertIn(cid, results["cases"], cid)
-        # freshness is checked against the PRODUCER's fingerprint domain:
-        # tools/h07_compare.py hashes the three synthesized RTL files
-        # (the tb is exercised live by the negative controls instead)
-        import h07_compare
-        self.assertEqual(results.get("rtl_sha256"),
-                         h07_compare.rtl_fingerprint(),
-                         f"{name} is STALE: RTL moved after the run")
+    def test_results_match_frozen_vectors_and_declared_freshness(self):
+        import h07_compare as H
+
+        disposition, results = self._load_results()
+        with open(MANIFEST) as source:
+            manifest = json.load(source)
+        cases = {c["id"] for c in manifest["covered"]["cases"] if c["set"] == "dev"}
+        cases.update(s["id"] for s in H.STRESS_SET[1])
+        self.assertEqual(set(results["cases"]), cases)
+        self._assert_report_freshness(disposition, results["rtl_sha256"],
+                                      H.rtl_fingerprint())
+
+    def test_stale_report_cannot_claim_current_conformance(self):
+        import h07_compare as H
+
+        disposition, _ = self._load_results()
+        current_pin = H.rtl_fingerprint()
+        historical_pin = "0" * 64
+        claimed_pass = dict(disposition, status="PASS",
+                            report_rtl_sha256=historical_pin)
+        with self.assertRaisesRegex(AssertionError, "status must match"):
+            self._assert_report_freshness(claimed_pass, historical_pin, current_pin)
+        with self.assertRaisesRegex(AssertionError, "RTL moved"):
+            self._assert_report_freshness(disposition, disposition["report_rtl_sha256"],
+                                          historical_pin)
 
     def test_dev_vectors_respect_burst_bound(self):
         """Every committed dev vector fits the contracted 168-write frame

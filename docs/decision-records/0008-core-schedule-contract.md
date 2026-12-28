@@ -16,9 +16,11 @@
   6 binding); grounds #2 epic H-series RTL (H04–H07); builds on #24 (N08 freeze, DR-0007), #20 (H01), #21 (H02),
   #15 (N01), #4 (D00)
 
-The clock decision is ratified on merge of PR #336 after Judge review,
-both the EE and market key reviews on the current head, and the operator's
-release.
+The clock decision is ratified when PR #336 merges, after Judge review and
+after the ratification hold on its current head clears. That hold clears
+when the EE and market keys pass the head, leaving the operator a 24-hour
+post-merge veto, or when the operator releases it explicitly
+([ratification hold](../../.loom/docs/ratification-hold.md)).
 
 ## Context
 

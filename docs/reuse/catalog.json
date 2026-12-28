@@ -1725,7 +1725,7 @@
   {
    "path": "spec/core-contract-v1.json",
    "sha256": "118e973e3e31529f10dc5c3884c88db1db48f9c3208397a5dc2bbf34c94d32ef",
-   "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
+   "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, and under DR-0016 (issue #350): commit-set witnesses of 85 note-ons at 12.288 MHz and 168 at 24.576 MHz (planning FAIL at both clocks), historical 16/16/16 regression vector, the earlier 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
    "path": "tools/h03_budget_check.py",
@@ -1739,7 +1739,7 @@
   },
   {
    "path": "docs/decision-records/0008-core-schedule-contract.md",
-   "sha256": "041a9381cdaebccf7b444edcdfb50764bb066f8494045ef98440a3d679eceeb1",
+   "sha256": "8fc79dce0754852822d7a7ccb4f8f0921795f26244cc61033e3ff322bf7a2ec4",
    "reason": "locally authored H03 adoption record (issue #25). Records the operator's 24.576 MHz clock ruling (issue #264), the 12.288 MHz fallback planning FAIL, and the corrected SPI admission budget and evidence scope under DR-0015 (issue #339) and DR-0016 (issue #350)."
   },
   {

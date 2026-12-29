@@ -9,7 +9,14 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #408**: chore(loom): resync installed Loom to v0.20.200
+- **PR #407**: chore(loom): resync installed Loom to v0.20.199
+
 ### 2026-12-28
+
+- **PR #406**: docs: Guide document maintenance update
 
 - **PR #405**: chore(loom): resync installed Loom to v0.20.196
 - **PR #399**: Enforce next-frame event commits and clear OVERFLOW on status read (#350)

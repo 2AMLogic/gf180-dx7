@@ -8,7 +8,7 @@ KLT_TIERS_DOC='' klt signoff --manifest signoff/manifest.json --format json > si
 ```
 
 Exit `3` ("rendered, not T1") is expected: **the block is not T1**
-(`tier: null`, 2 of 11 items met). This record says nothing about
+(`tier: null`, 2 of 11 items met, 1 `not_applicable`). This record says nothing about
 RTL-vs-model exactness, model-vs-Dexed agreement, or whether the instrument
 sounds good; those are separate claims with their own evidence.
 
@@ -23,7 +23,7 @@ sounds good; those are separate claims with their own evidence.
 | 3 DRC clean | uncited | no layout exists yet: #33 |
 | 4 LVS clean | uncited | no layout exists yet: #33 |
 | 5 Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | functional half cited: `evidence/t1-functional/report.json`, graded `met` as a citation; klt reports `missing_kinds: ["sta"]`, so the STA half still waits on #103 and #32 (T1 gap tracker #151). Not full functional coverage — see "Item 5" below |
-| 6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | coverage statement committed, not a grade; manifest step waits on DR-0008 ratification (#264) — see "Item 6" below |
+| 6 Statistical claims carry Monte Carlo evidence | `not_applicable` (not `met`) | the manifest binds the ratified spec view and the row-by-row coverage statement by content hash — see "Item 6" below |
 | 7 Post-layout verification | uncited | needs layout and mapped netlist: #33, #103 |
 | 8 Characterization report | uncited | needs a characterization record (waits on #32/#33) |
 | 11 Power delivery (structural) | uncited | needs place-and-route and layout: #32, #33 |
@@ -60,7 +60,12 @@ place-and-route, gf180mcu signoff, hardware playback, or sound.
 
 ## Item 6
 
-Item 6 is `unmet` with `reason: "no_evidence"`. No row of
+Item 6 is `not_applicable`, never `met`: no Monte Carlo evidence exists and
+none is claimed. `manifest.json` binds two inputs by `content_hash`, the
+ratified spec view (`spec`) and the coverage statement (`statement`), so
+editing either grades the item `unmet` / `stale_evidence`. Both `file` paths
+are relative to the repo root: the pinned grader resolves them against its
+working directory, not the manifest's directory. No row of
 `spec/core-contract-v1.json` `budget_worst_case.rows` is statistical: the
 contract is integer and bit-exact. That is now recorded row by row in
 [`item6-not-applicable-statement.json`](item6-not-applicable-statement.json),
@@ -74,7 +79,8 @@ Its top-level `rows` contains every contract row in order, and
 `contract_sha256` identifies the exact source bytes. Regenerate it with
 `python3 tools/gen_item6_view.py` and check its bytes with
 `python3 tools/gen_item6_view.py --check`. CI's `signoff-fresh` job grades a
-temporary binding with the pinned grader and requires `not_applicable`
+temporary binding with the pinned grader and requires `not_applicable`, and
+separately checks that the committed `signoff.json` reproduces
 ([DR-0017](../docs/decision-records/0017-item6-view-grader-compatible-wording.md)):
 `uvx --from "klayout-tools==0.8.0" python tools/grade_item6.py`.
 
@@ -85,8 +91,8 @@ ruling. The amended H03 contract supplies the rows and
 margin at 24.576 MHz with the arbitrary-phase drain allowance. The
 100-strike application frame exceeds the planning budget by 1,880 clocks.
 All-admissible-frame planning is FAIL and the all-input RTL deadline is
-NO_VERDICT. After this ratification merges, #264 binds the view and
-coverage statement in the manifest and regenerates the grade.
+NO_VERDICT. The item 6 grade does not change any of those planning or
+timing results.
 [DR-0008](../docs/decision-records/0008-core-schedule-contract.md) ·
 [DR-0015](../docs/decision-records/0015-h03-admission-budget-reconciliation.md) ·
 [DR-0016](../docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md)

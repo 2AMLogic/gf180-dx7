@@ -6,6 +6,7 @@
   "t1_item_count": 11,
   "build_t1_item_count": 11,
   "t1_met_count": 2,
+  "t1_not_applicable_count": 1,
   "source_doc": "docs/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:a26b90262320d0fbd32b3f549a02b6300832706041797a559d8bf6bdb62efdc7",
   "build": {
@@ -99,10 +100,104 @@
       "partition": null,
       "text": "any accuracy, offset, or matching spec row is statistical; a corner matrix (or STA corner sweep) cannot validate it. This applies to whichever spec rows are actually statistical, regardless of block kind \u2014 most digital spec rows (functional correctness, Fmax, timing closure) are not, and a block whose spec has no statistical row must say so explicitly rather than omit the item. Where it does apply, MC runs need a recorded seed, sample count, a deterministic negative control, and results combined with (not instead of) process corners (#344). A `klt yield` JSON report \u2014 a yield estimate with its confidence interval, sample-size verdict, and Cpk/sigma-to-spec against the row's own limits \u2014 is the machine-checkable evidence for this item (`klt signoff`'s tier-verdict mode grades it the same way it grades the deterministic items above). **The campaign's own self-report is a grading input, not just a footnote** (issue #2467): a cited report whose `sample_size.verdict` is `insufficient` on any measurement renders `unmet` with `reason: \"undersized_sample\"`, and one whose declared negative control did not show the seeded degradation renders `unmet` with `reason: \"negative_control_not_detected\"` \u2014 the report's passing `status` answers only \"did every declared `target_yield` hold\", which a campaign declaring none can never fail. A campaign that declared **no** negative control at all is still `met`, but says so: `citation.yield_campaign.negative_control` reads `\"not_declared\"`, since `klt yield` itself treats that as a warning rather than a failure and whether it is acceptable for a given spec row is the claimant's call. See [`cli/signoff.md`](cli/signoff.md)'s \"Campaign discipline on item 6\". **This item's evidence verb needs the `yield` extra.** Unlike every other T1 item's evidence verb (`drc`, `lvs`, `extract`, `sim`, `pex`, `sta`, `functional-verification`, `erc`, `place-and-route`), `klt yield` requires the `klt_yield_native` Rust extension. It is published as the prebuilt `klt-yield-native` wheel (Linux x86_64, macOS arm64), reached by `pip install 'klayout-tools[yield]'`; a bare `pip install klayout-tools` and the git-pinned form do not include it. A consumer pinning a release that predates the first `klt-yield-native` publication, or on another platform, still needs a repo checkout with a Rust toolchain; see `docs/cli/yield.md`'s \"What the extra does and does not reach\" callout and `docs/releasing-native.md`. **When \"not applicable\" is legitimate** (issue #2865): a block whose ratified spec has *no* statistical row passes this item by a recorded \"not applicable\", not by a waiver at grant time and not by inventing a statistical claim. That holds only when the spec is ratified, a committed statement accounts for every spec row with the reason its row class is not statistical (for example \"timing rows are corner-bounded by STA at the PDK's characterised corners\"), and both are bound by content hash so editing either invalidates the claim. Any accuracy, offset, matching or yield row is statistical by definition: a spec carrying one \u2014 or a sigma, yield, Cpk or `3\u03c3`-style bound \u2014 cannot use the outcome and needs `klt yield` evidence for that row. The outcome is available to a digital partition only; an analog partition (including the analog half of a mixed-signal block) always requires Monte Carlo evidence. `klt signoff` reports it as `not_applicable`, never as `met`. **Several statistical rows, only some evidenced** (issue #2908): item 6 is a claim about *every* statistical row, so a manifest may declare the row set under `spec_rows.\"6\"` and cite one `klt yield` report per row set (`rows` on each citation). Item 6 grades `met` only when every declared row is covered by a passing citation against a ratified target. A row with no citation (`uncovered_rows`), a row declared a `gap` because no evidence can exist yet (`declared_gaps`), or a row declared `ratified: false` (`unratified_rows`, evidence against a proposed limit is provisional) grades `unmet` / `partial_coverage`, never `met`. Without a declaration the item grades as before; a `not_applicable` entry contradicts a declared row set and is `invalid_evidence`.",
       "notes": [],
-      "status": "unmet",
-      "reason": "no_evidence",
+      "status": "not_applicable",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": null,
+      "not_applicable": {
+        "spec": {
+          "file": "spec/core-contract-v1.signoff.json",
+          "content_hash": "sha256:8262546408b3beecb5a4629d5ed5df312245061e2f4101ad39ebbf48870a8b9b",
+          "status": "ratified",
+          "row_count": 16
+        },
+        "statement": {
+          "file": "signoff/item6-not-applicable-statement.json",
+          "content_hash": "sha256:1cc81308bdd7ad2ec2e93abca60c104411f76f93f2bae813180769cf1cbaf118",
+          "rows": [
+            {
+              "id": "op_evals",
+              "class": "measured",
+              "reason": "Operator evaluations are a fixed 3-stage integer pipeline at 1 clk per eval; the count is 16 notes x 6 ops x 64 samples and the cost was measured as a bit-exact sustained throughput, not sampled from a distribution."
+            },
+            {
+              "id": "env_steps",
+              "class": "derived_estimate",
+              "reason": "Envelope steps are integer table lookups and shift/multiply arithmetic; the budget is a deterministic worst-case clock bound for the longest step path, with no random or spread-dependent term."
+            },
+            {
+              "id": "freq_updates",
+              "class": "derived_estimate",
+              "reason": "Interpolated Freqlut lookups are integer index and table-read operations; the budget is a fixed per-lookup clock bound times 96 lookups per frame."
+            },
+            {
+              "id": "pitch_eg_steps",
+              "class": "derived_estimate",
+              "reason": "Pitch-EG steps are additive integer legs; the budget is an upper-bound clock count per step times one step per note per frame."
+            },
+            {
+              "id": "lfo_frame",
+              "class": "derived_estimate",
+              "reason": "The LFO is an integer waveform generator; the budget takes the worst case of a fixed per-frame cost range, once per frame."
+            },
+            {
+              "id": "pitch_mod_application",
+              "class": "derived_estimate",
+              "reason": "Pitch-mod application is one integer shift-add chain per note per frame; the clock bound is deterministic."
+            },
+            {
+              "id": "amp_mod_application",
+              "class": "derived_estimate",
+              "reason": "Amp-mod application is one integer gain modification per operator per frame; the clock bound is deterministic and the path is rendered byte-exact."
+            },
+            {
+              "id": "control_tail_commits",
+              "class": "structural",
+              "reason": "Control-tail commits are register-file writes at one write per clock; the count is the structural 96 + 16, fixed by the port structure."
+            },
+            {
+              "id": "note_on_application",
+              "class": "derived_estimate",
+              "reason": "Note-on application is integer parameter derivation plus a voice-steal scan; the budget is a rounded-up deterministic clock total."
+            },
+            {
+              "id": "note_off_application",
+              "class": "derived_estimate",
+              "reason": "Note-off application is a bounded voice scan and integer predicate test; the budget is the worst admissible burst of a full-chord release in one frame."
+            },
+            {
+              "id": "controller_events",
+              "class": "derived_estimate",
+              "reason": "Controller events store frozen integer scale factors and mark notes dirty; the budget is a deterministic per-note clock bound."
+            },
+            {
+              "id": "patch_commit",
+              "class": "derived_estimate",
+              "reason": "Patch commit is an atomic generation swap plus integer ring bookkeeping; at most one commit occurs per frame, so the bound is deterministic."
+            },
+            {
+              "id": "mix_convert",
+              "class": "derived_estimate",
+              "reason": "Output conversion is integer shift, clip and add, serialized with no assumed overlap; the clock bound is deterministic."
+            },
+            {
+              "id": "i2s_loads",
+              "class": "structural",
+              "reason": "I2S sample loads are one registered load per sample, 64 per frame, fixed by the frame structure."
+            },
+            {
+              "id": "write_queue_drain",
+              "class": "structural",
+              "reason": "The SPI write-queue drain is one shadow-image write per clock; the count is a floor-division worst case from fixed clock ratios and frame lengths."
+            },
+            {
+              "id": "frame_controller_overhead",
+              "class": "structural",
+              "reason": "Frame controller overhead is one tick plus a 3-clock pipeline fill, once per frame; it is fixed by the pipeline depth."
+            }
+          ]
+        }
+      }
     },
     {
       "tier": "T1",

@@ -5,6 +5,18 @@
     "5": {
       "file": "evidence/t1-functional/report.json"
     },
+    "6": {
+      "not_applicable": {
+        "spec": {
+          "file": "spec/core-contract-v1.signoff.json",
+          "content_hash": "sha256:8262546408b3beecb5a4629d5ed5df312245061e2f4101ad39ebbf48870a8b9b"
+        },
+        "statement": {
+          "file": "signoff/item6-not-applicable-statement.json",
+          "content_hash": "sha256:6883c81d47c32ee12cf06d26cccb9ad1127e53f27294da67f8e98fee2ab79fcc"
+        }
+      }
+    },
     "9": {
       "file": "signoff/evidence/item9.json",
       "content_hash": "sha256:4dedf81ca402ecb070b033b61dcbffc06933779e8278ef46ea3027352a6c6a02"

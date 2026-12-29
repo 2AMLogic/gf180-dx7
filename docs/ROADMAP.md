@@ -47,14 +47,14 @@ Two published interface rules have a recorded conformance verdict of FAIL
 against the RTL (#350).
 
 **Design-evidence checklist (`signoff/signoff.json`, klt 0.8.0): not T1,
-2 of 11 items met.** Tracker: #151.
+2 of 11 items met, 1 not_applicable.** Tracker: #151.
 
 | Item | State | Waits on |
 | --- | --- | --- |
 | 1 Design sources | unmet | mapped netlist on the DR-0012 pin: #103 |
 | 2 Layout, 3 DRC, 4 LVS | unmet | #33 |
 | 5 Full corner verification | unmet, partial coverage | functional half cited; STA half needs #103 and place-and-route |
-| 6 Statistical claims | unmet | statement committed; manifest binding (#264) waits on DR-0008 ratification (PR #336) |
+| 6 Statistical claims | not_applicable (not met) | nothing: ratified spec view and coverage statement bound in `signoff/manifest.json` (#264) |
 | 7 Post-layout verification | unmet | #33, #103 |
 | 8 Characterization, 11 Power delivery | unmet | place-and-route and layout: #33 |
 | 9 Testbenches, 10 Repo hygiene | met | `signoff/evidence/item9.json`, `item10.json` |
@@ -73,7 +73,7 @@ NOT_RUN respectively; a NOT_RUN is never a pass.
 **Governing decisions.** DR-0013 (fidelity first, area second): the 16-note
 core stays the reference design, and place, CTS and route wait for an
 owner-opened optimization-phase decision record. DR-0008 (core schedule
-contract) and its amendment DR-0015 are both still `Proposed`.
+contract) is ratified (PR #336); its amendment DR-0015 is still `Proposed`.
 
 ## Now
 
@@ -96,10 +96,6 @@ contract) and its amendment DR-0015 are both still `Proposed`.
 
 ## Next
 
-- **Ratify DR-0008, then bind item 6 (#264).** PR #336 records the ruling to
-  ratify at the 24.576 MHz design point; it conflicts with DR-0015 on
-  `main` and has changes requested. Done when `klt signoff` reports item 6
-  `not_applicable`, never `met`.
 - **Re-stamp the oracle chain on an equipped host:** `reference-pin` (#281),
   then `oracle-identity`, `renderer`, `comparator`, `traces`, and the live
   `fixed-model` challenge (#279). Stop if a required input is missing: #281
@@ -142,7 +138,6 @@ contract) and its amendment DR-0015 are both still `Proposed`.
 - **#281, #279, #290:** operator-held, on inputs the repo does not
   redistribute. #281 needs the pinned Dexed tree, #279 both the oracle binary
   and the patch archive, #290 the patch archive.
-- **#264:** waits on PR #336.
 - **#35 U02, then #36 U03:** need a human listener to run the protocol in
   `corpus/u02-candidates/LISTENING-KIT.md` and commit the records.
 - **#277, #284:** rulings are recorded on the issues, but the installed

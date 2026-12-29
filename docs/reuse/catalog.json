@@ -1494,7 +1494,7 @@
   },
   {
    "path": "tools/gen_item6_view.py",
-   "sha256": "e847c4deca7b8e301ca18e233b77d954cfac62f691007102430d5f1ed570ef96",
+   "sha256": "33e2a3306eb520a4299eae3abfda6b60fa37c1e012ca440d3e80ef7698f55b95",
    "reason": "Locally authored generator for the item 6 view of the core contract and DR-0008 status (issue #272)."
   },
   {
@@ -1724,8 +1724,8 @@
   },
   {
    "path": "spec/core-contract-v1.json",
-   "sha256": "f1f8fc7ab3917166ce5e5120c79086c672e3350ee6966a32c3a61a41b2584c3d",
-   "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, reachable raw-wire rows (98 strikes in the paper window and 194 strikes plus one CC123 in the design-point witness, planning FAIL at both clocks), historical 16/16/16 regression vector, raw-wire witnesses and 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
+   "sha256": "118e973e3e31529f10dc5c3884c88db1db48f9c3208397a5dc2bbf34c94d32ef",
+   "reason": "locally authored H03 machine-readable contract (issue #25), amended under DR-0015 (issue #339): arbitrary-phase 85/169 drain bounds, and under DR-0016 (issue #350): commit-set witnesses of 85 note-ons at 12.288 MHz and 168 at 24.576 MHz (planning FAIL at both clocks), historical 16/16/16 regression vector, the earlier 337-event paper conservation bound, supplied-host pricing, section 6 STALE/NO_VERDICT/NOT_RUN dispositions, and H01/H02/N08/H03-probe sha256 pins"
   },
   {
    "path": "tools/h03_budget_check.py",
@@ -1739,8 +1739,8 @@
   },
   {
    "path": "docs/decision-records/0008-core-schedule-contract.md",
-   "sha256": "5eb71b501c1a82c3cca351b933e37f3ef1e8c5839304a36145a8025265cd555a",
-   "reason": "locally authored H03 adoption record (issue #25), coordinated with #336 and DR-0015 (issue #339): Proposed on the 24.576 MHz design-point choice (owner sign-off in #336), 12.288 MHz fallback worst-case-infeasible, 17,260/17,344 figures scoped to the historical 16/16/16 vector with DR-0015 owning the SPI admission amendment"
+   "sha256": "8fc79dce0754852822d7a7ccb4f8f0921795f26244cc61033e3ff322bf7a2ec4",
+   "reason": "locally authored H03 adoption record (issue #25). Records the operator's 24.576 MHz clock ruling (issue #264), the 12.288 MHz fallback planning FAIL, and the corrected SPI admission budget and evidence scope under DR-0015 (issue #339) and DR-0016 (issue #350)."
   },
   {
    "path": "rtl/env_unit.v",
@@ -2261,6 +2261,16 @@
    "path": "docs/decision-records/0015-h03-admission-budget-reconciliation.md",
    "sha256": "b702ed1b8b277b4435d78a3d2e8661f1bf41b8b63d6570822df457f8969c4ee9",
    "reason": "locally authored H03 post-implementation contract amendment (issue #339): arbitrary-phase 85/169 SPI completion bounds, skid/EVQ/allocator carry-over and replenishment derivation, raw-wire vs supplied-host pricing, section 6 STALE disposition, and Verilator 5.050 probe summary; no upstream bytes"
+  },
+  {
+   "path": "docs/decision-records/0017-item6-view-grader-compatible-wording.md",
+   "sha256": "db732014dcd9df7fa78e555fd6dbef38e461795b26829fdf78e80c240d7ec206",
+   "reason": "locally authored contract-change record (PR #336): grader-compatible wording for the write_queue_drain row; no upstream bytes"
+  },
+  {
+   "path": "tools/grade_item6.py",
+   "sha256": "bce609b7c52534fce14e22d0bd267a744359bdfdd06363887bed1405439ba165",
+   "reason": "locally authored pinned-grader check of the item 6 view on a temporary manifest binding, with a live statistical-word negative control (PR #336); stdlib only, no upstream bytes"
   },
   {
    "path": "evidence/h03-event-admission/tb_event_admission.sv",

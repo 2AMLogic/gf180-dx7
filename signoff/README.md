@@ -73,15 +73,23 @@ The generated spec view for the pinned grader (`klayout-tools==0.8.0`) is
 Its top-level `rows` contains every contract row in order, and
 `contract_sha256` identifies the exact source bytes. Regenerate it with
 `python3 tools/gen_item6_view.py` and check its bytes with
-`python3 tools/gen_item6_view.py --check`.
+`python3 tools/gen_item6_view.py --check`. CI's `signoff-fresh` job grades a
+temporary binding with the pinned grader and requires `not_applicable`
+([DR-0017](../docs/decision-records/0017-item6-view-grader-compatible-wording.md)):
+`uvx --from "klayout-tools==0.8.0" python tools/grade_item6.py`.
 
-The view takes its status from the leading word of the **Status** bullet in
-[DR-0008](../docs/decision-records/0008-core-schedule-contract.md).
-`Accepted` and `Ratified` yield `ratified`. The current bullet begins with
-`Proposed`, so the view reports `proposed` even though a continuation says
-“Accepted-by-default”. After the owner ratifies DR-0008, #264 can bind the
-regenerated view and the coverage statement in the manifest, regenerate the
-grade and exercise the byte-drift controls.
+The view reports `ratified` for the operator's 24.576 MHz clock choice and
+the 12.288 MHz fallback planning FAIL. `ratification_scope` records that
+ruling. The amended H03 contract supplies the rows and
+`schedule_assessment`. The historical 16/16/16 vector has a 15,423-clock
+margin at 24.576 MHz with the arbitrary-phase drain allowance. The
+100-strike application frame exceeds the planning budget by 1,880 clocks.
+All-admissible-frame planning is FAIL and the all-input RTL deadline is
+NO_VERDICT. After this ratification merges, #264 binds the view and
+coverage statement in the manifest and regenerates the grade.
+[DR-0008](../docs/decision-records/0008-core-schedule-contract.md) ·
+[DR-0015](../docs/decision-records/0015-h03-admission-budget-reconciliation.md) ·
+[DR-0016](../docs/decision-records/0016-next-frame-commits-and-clear-on-read-overflow.md)
 
 ## What items 9 and 10 do and do not establish
 

@@ -48,12 +48,12 @@
     {
       "id": "note_off_application",
       "class": "derived_estimate",
-      "reason": "Note-off application is a bounded voice scan and integer predicate test; the budget is the worst admissible burst of a full-chord release in one frame."
+      "reason": "H03 budgets 48 clocks per note-off for a 16-voice scan, a sustain branch and an integer reclaim test. Frame cost scales with the number of queued note-offs to apply. The translated-host case at 24.576 MHz prices 167 note-offs."
     },
     {
       "id": "controller_events",
       "class": "derived_estimate",
-      "reason": "Controller events store frozen integer scale factors and mark notes dirty; the budget is a deterministic per-note clock bound."
+      "reason": "H03 budgets 32 clocks per controller event for bounded integer work, including the controller store and dirty marking across notes. The mixed frame charges this cost once for its single CC123."
     },
     {
       "id": "patch_commit",
@@ -73,7 +73,7 @@
     {
       "id": "write_queue_drain",
       "class": "structural",
-      "reason": "The SPI write-queue drain is one shadow-image write per clock; the count is a floor-division worst case from fixed clock ratios and frame lengths."
+      "reason": "The SPI skid FIFO drains one write per clock to the patch shadow or the event queue. With at least 194 clocks between writes, the arbitrary-phase bound for a half-open frame [0, W) is 1 + floor((W - 1) / 194) drains. This gives 85 drains at 12.288 MHz and 169 drains at 24.576 MHz."
     },
     {
       "id": "frame_controller_overhead",

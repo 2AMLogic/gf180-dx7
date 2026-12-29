@@ -48,12 +48,12 @@
     {
       "id": "note_off_application",
       "class": "derived_estimate",
-      "reason": "Note-off application is a bounded voice scan and integer predicate test; the budget is the worst admissible burst of a full-chord release in one frame."
+      "reason": "H03 budgets 48 clocks per note-off for a 16-voice scan, a sustain branch and an integer reclaim test. Frame cost scales with the number of queued note-offs to apply. The translated-host case at 24.576 MHz prices 167 note-offs."
     },
     {
       "id": "controller_events",
       "class": "derived_estimate",
-      "reason": "Controller events store frozen integer scale factors and mark notes dirty; the budget is a deterministic per-note clock bound."
+      "reason": "H03 budgets 32 clocks per controller event for bounded integer work, including the controller store and dirty marking across notes. The mixed frame charges this cost once for its single CC123."
     },
     {
       "id": "patch_commit",

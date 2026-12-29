@@ -1,9 +1,4 @@
-"""Row-coverage test for signoff/item6-not-applicable-statement.json (#203).
-
-The statement is a COVERAGE statement, not a `not_applicable` grade: item 6
-stays unmet / no_evidence until DR-0008 is ratified and the manifest step
-(#264) lands. This test only checks that the statement names exactly the
-rows of spec/core-contract-v1.json budget_worst_case.rows.
+"""Check the item 6 statement's row coverage and H03 event-budget units.
 
 Live controls (each asserted to fail the check it targets): a dropped row,
 an unknown row, a duplicate id, and an empty class/reason.
@@ -60,6 +55,19 @@ class Item6StatementTest(unittest.TestCase):
 
     def test_committed_statement_covers_spec_exactly(self):
         self.assertEqual(coverage_problems(self.ids, self.statement), [])
+
+    def test_event_budgets_match_h03_contract(self):
+        budget = self.spec["budget_worst_case"]
+        costs = {row["id"]: row["unit_clks"] for row in budget["rows"]}
+        reasons = {row["id"]: row["reason"] for row in self.statement["rows"]}
+        for row_id, unit in (("note_off_application", "note-off"),
+                             ("controller_events", "controller event")):
+            with self.subTest(row=row_id):
+                self.assertIn(f"{costs[row_id]} clocks per {unit}", reasons[row_id])
+
+        # The translated-host example admits more commands than there are voices.
+        host_frame = budget["supplied_host_pricing"]["single_frame_cost_maximizing"]
+        self.assertIn(f"{host_frame['note_off_24m576']} note-offs", reasons["note_off_application"])
 
     def test_control_dropped_row_fails(self):
         s = copy.deepcopy(self.statement)

@@ -73,7 +73,7 @@
     {
       "id": "write_queue_drain",
       "class": "structural",
-      "reason": "The SPI write-queue drain moves one queued write per clock from the skid FIFO into the patch shadow or the event queue. The arbitrary-phase bound for a frame of W core clocks is 1 + floor((W - 1) / 194) drains, which is 85 at 12.288 MHz and 169 at 24.576 MHz. The FIFO rule, the minimum completion spacing and the frame length fix this count."
+      "reason": "The SPI skid FIFO drains one write per clock to the patch shadow or the event queue. With at least 194 clocks between writes, the arbitrary-phase bound for a half-open frame [0, W) is 1 + floor((W - 1) / 194) drains. This gives 85 drains at 12.288 MHz and 169 drains at 24.576 MHz."
     },
     {
       "id": "frame_controller_overhead",

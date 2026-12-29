@@ -75,7 +75,6 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#409**: Share the H07 and H08 heavy-host probe without changing stale evidence verdicts *(hermit)*
-- **#409**: Share the H07 and H08 heavy-host probe without changing stale evidence verdicts *(hermit)*
 - **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)* *(held)*
 - **#277**: Use one requirements file for FV pins and retire the Makefile parser *(hermit)* *(held)*
 - **#284**: Remove FV request path rewriting so klt honors the declared testbench *(hermit)* *(held)*

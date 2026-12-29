@@ -73,7 +73,7 @@
     {
       "id": "write_queue_drain",
       "class": "structural",
-      "reason": "The SPI write-queue drain is one shadow-image write per clock; the count is a floor-division worst case from fixed clock ratios and frame lengths."
+      "reason": "The SPI skid FIFO drains one write per clock to the patch shadow or the event queue. With at least 194 clocks between writes, the arbitrary-phase bound for a half-open frame [0, W) is 1 + floor((W - 1) / 194) drains. This gives 85 drains at 12.288 MHz and 169 drains at 24.576 MHz."
     },
     {
       "id": "frame_controller_overhead",

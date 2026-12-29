@@ -1,12 +1,13 @@
-"""Check the item 6 statement's row coverage and H03 event-budget units.
+"""Check the item 6 statement's row coverage and H03 event and drain budgets.
 
 Live controls (each asserted to fail the check it targets): a dropped row,
-an unknown row, a duplicate id, and an empty class/reason.
+an unknown row, a duplicate id, an empty class/reason, and prefixed quantities.
 """
 
 import copy
 import json
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -56,18 +57,47 @@ class Item6StatementTest(unittest.TestCase):
     def test_committed_statement_covers_spec_exactly(self):
         self.assertEqual(coverage_problems(self.ids, self.statement), [])
 
-    def test_event_budgets_match_h03_contract(self):
+    def assert_quantity(self, reason, unit, expected):
+        # Match a whole integer so "queued note-offs" is ignored and 1167 stays 1167.
+        matches = re.findall(rf"(?:^|\s)(\d+) {re.escape(unit)}\b", reason)
+        self.assertEqual([int(value) for value in matches], [expected], unit)
+
+    def event_quantities(self):
         budget = self.spec["budget_worst_case"]
         costs = {row["id"]: row["unit_clks"] for row in budget["rows"]}
         reasons = {row["id"]: row["reason"] for row in self.statement["rows"]}
+        host_frame = budget["supplied_host_pricing"]["single_frame_cost_maximizing"]
         for row_id, unit in (("note_off_application", "note-off"),
                              ("controller_events", "controller event")):
-            with self.subTest(row=row_id):
-                self.assertIn(f"{costs[row_id]} clocks per {unit}", reasons[row_id])
+            yield reasons[row_id], f"clocks per {unit}", costs[row_id]
+        yield reasons["note_off_application"], "note-offs", host_frame["note_off_24m576"]
 
-        # The translated-host example admits more commands than there are voices.
-        host_frame = budget["supplied_host_pricing"]["single_frame_cost_maximizing"]
-        self.assertIn(f"{host_frame['note_off_24m576']} note-offs", reasons["note_off_application"])
+    def test_event_budgets_match_h03_contract(self):
+        for reason, unit, expected in self.event_quantities():
+            with self.subTest(unit=unit):
+                self.assert_quantity(reason, unit, expected)
+
+    def test_control_prefixed_event_quantities_fail(self):
+        for reason, unit, expected in self.event_quantities():
+            claim = f"{expected} {unit}"
+            with self.subTest(claim=claim):
+                mutated = reason.replace(claim, "1" + claim)
+                with self.assertRaisesRegex(AssertionError, unit):
+                    self.assert_quantity(mutated, unit, expected)
+
+    def test_spi_drain_matches_h03_contract(self):
+        budget = self.spec["budget_worst_case"]
+        drain = next(row for row in budget["rows"] if row["id"] == "write_queue_drain")
+        reason = next(row["reason"] for row in self.statement["rows"]
+                      if row["id"] == "write_queue_drain")
+        self.assertIn("one write per clock", reason)
+        self.assertIn("patch shadow", reason)
+        self.assertIn("event queue", reason)
+        self.assertIn("[0, W)", reason)
+        period = self.spec["event_interface"]["min_transaction_period_clks"]
+        self.assertIn(f"1 + floor((W - 1) / {period})", reason)
+        self.assert_quantity(reason, "drains at 12.288 MHz", drain["count_12m288"])
+        self.assert_quantity(reason, "drains at 24.576 MHz", drain["count_24m576"])
 
     def test_control_dropped_row_fails(self):
         s = copy.deepcopy(self.statement)

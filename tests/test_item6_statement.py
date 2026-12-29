@@ -69,6 +69,22 @@ class Item6StatementTest(unittest.TestCase):
         host_frame = budget["supplied_host_pricing"]["single_frame_cost_maximizing"]
         self.assertIn(f"{host_frame['note_off_24m576']} note-offs", reasons["note_off_application"])
 
+    def test_write_queue_drain_matches_h03_contract(self):
+        row = next(r for r in self.spec["budget_worst_case"]["rows"]
+                   if r["id"] == "write_queue_drain")
+        reason = next(r["reason"] for r in self.statement["rows"]
+                      if r["id"] == "write_queue_drain")
+        # Both drain destinations cost a clock, not only patch writes.
+        for destination in ("patch shadow", "event queue"):
+            self.assertIn(destination, row["consumer"])
+            self.assertIn(destination, reason)
+        # The bound is arbitrary-phase, so it includes a drain at clock zero.
+        bound = "1 + floor((W - 1) / 194)"
+        self.assertIn(bound, row["unit_basis"])
+        self.assertIn(bound, reason)
+        for count, clock in (("count_12m288", "12.288"), ("count_24m576", "24.576")):
+            self.assertIn(f"{row[count]} at {clock} MHz", reason)
+
     def test_control_dropped_row_fails(self):
         s = copy.deepcopy(self.statement)
         dropped = s["rows"].pop(0)["id"]

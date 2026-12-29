@@ -113,7 +113,7 @@
         },
         "statement": {
           "file": "signoff/item6-not-applicable-statement.json",
-          "content_hash": "sha256:9ca0365579050bfcbc45023f6b6315e4ae10f9312206f95e4b35d0ad64d01d18",
+          "content_hash": "sha256:52e914444a7d8a0162cb6b34bfac7048a76cea6a15da51f1efa1b6f7e52d892d",
           "rows": [
             {
               "id": "op_evals",
@@ -188,7 +188,7 @@
             {
               "id": "write_queue_drain",
               "class": "structural",
-              "reason": "The SPI write-queue drain is one shadow-image write per clock; the count is a floor-division worst case from fixed clock ratios and frame lengths."
+              "reason": "The SPI write-queue drain moves one queued write per clock from the skid FIFO into the patch shadow or the event queue. The arbitrary-phase bound for a frame of W core clocks is 1 + floor((W - 1) / 194) drains, which is 85 at 12.288 MHz and 169 at 24.576 MHz. The FIFO rule, the minimum completion spacing and the frame length fix this count."
             },
             {
               "id": "frame_controller_overhead",

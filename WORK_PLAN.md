@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-28T21:18:43Z (snapshot; compare against live labels)_
+_Generated: 2026-12-29T14:52:29Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -22,7 +22,7 @@ _None._
 
 - **#2**: Epic: E2 — Verified core and physical feasibility
 - **#3**: Epic: E3 — Curated instrument
-- **#264**: Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified *(held)*
+- **#264**: Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
 
 ## Ready
@@ -41,13 +41,15 @@ _None._
 
 Issues currently being built (`loom:building`).
 
+- **#264**: Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#336**: DR-0008: ratify the core contract v1 at the 24.576 MHz design point (#264)
+- **#410**: signoff: bind item 6 as not_applicable (#264)
+- **#411**: Correct the H03 event budgets in the item 6 coverage statement
 
 ## Approved (Awaiting Merge)
 
@@ -72,6 +74,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
+- **#409**: Share the H07 and H08 heavy-host probe without changing stale evidence verdicts *(hermit)*
 - **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)* *(held)*
 - **#277**: Use one requirements file for FV pins and retire the Makefile parser *(hermit)* *(held)*
 - **#284**: Remove FV request path rewriting so klt honors the declared testbench *(hermit)* *(held)*
@@ -89,11 +92,11 @@ Issues carrying `loom:curated`.
 | Very important | 1 |
 | Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 4 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 2 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 10 |
-| Architect / Hermit proposals | 3 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 2 |
 <!-- guide:plan-body:end -->

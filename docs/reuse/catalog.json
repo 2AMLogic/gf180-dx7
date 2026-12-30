@@ -1944,13 +1944,18 @@
   },
   {
    "path": "tests/test_h07.py",
-   "reason": "locally authored H07 tests (issue #29): harness machinery, committed-evidence freshness, four live negative controls (glitch localization, sum-order, tick-skew, strip-obs), determinism double-run, interface guards, doc anchors; re-pinned for issue #82: offline stat-parser cases (committed-transcript replay + three parser-refusal negative controls) and the report-vs-hierarchy-totals STALE/NOT_RUN check; no upstream bytes Issue #98 (DR-0012): conformance RESULTS reads the newest-pin battery (freshness assertion unchanged), and the synth-report core-pin drift is reported STALE/NOT_RUN on a host that cannot regenerate it, FAIL on one that can. Issue #93 (DR-0012 regen): TestSynthStatParser's HIER expectations and the gf180mcu_fd_sc_mcu7t5v0__dffq_1 cell-count assertion updated to the regenerated yosys_full.log transcript on the current frozen core pin f33cecbd\u2026 (91,019 flops / 1,149,746 cells / 25,829,182.0 \u00b5m\u00b2 chip / 5,794,342.4 \u00b5m\u00b2 sequential); the superseded DR-0011-pin numbers remain asserted absent; no upstream bytes. Issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #82 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes.; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes",
-   "sha256": "4c610dc96602deba45299e64562e2874a692664c77bec1bcc5bf978a647658a9"
+   "reason": "locally authored H07 tests (issue #29): harness machinery, committed-evidence freshness, four live negative controls (glitch localization, sum-order, tick-skew, strip-obs), determinism double-run, interface guards, doc anchors; re-pinned for issue #82: offline stat-parser cases (committed-transcript replay + three parser-refusal negative controls) and the report-vs-hierarchy-totals STALE/NOT_RUN check; no upstream bytes Issue #98 (DR-0012): conformance RESULTS reads the newest-pin battery (freshness assertion unchanged), and the synth-report core-pin drift is reported STALE/NOT_RUN on a host that cannot regenerate it, FAIL on one that can. Issue #93 (DR-0012 regen): TestSynthStatParser's HIER expectations and the gf180mcu_fd_sc_mcu7t5v0__dffq_1 cell-count assertion updated to the regenerated yosys_full.log transcript on the current frozen core pin f33cecbd\u2026 (91,019 flops / 1,149,746 cells / 25,829,182.0 \u00b5m\u00b2 chip / 5,794,342.4 \u00b5m\u00b2 sequential); the superseded DR-0011-pin numbers remain asserted absent; no upstream bytes. Issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #82 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes.; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited); re-pinned for PR #171 repo-relative path defaults (issue #170), catalog-only provenance; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes; heavy-host probe moved to the locally authored tests/synth_host.py (issue #409, catalog-only provenance)",
+   "sha256": "12b4daf66f3a7e496aa965afc93707801b74d0c08152245799d23b4232ea1f5d"
   },
   {
    "path": "tests/vlt_toolchain.py",
    "sha256": "18d7ff4057ed3f721f77cf0d3b9b3dd63a363d5b1b1c641a70abad31fbf88e7d",
    "reason": "Locally authored Verilator smoke probe used by H07 and H08 to diagnose failed bench builds (issues #343 and #352). No upstream bytes."
+  },
+  {
+   "path": "tests/synth_host.py",
+   "sha256": "672452090d1144fd0930a921bcf0d323cdddc5e73988566167e5402fb7ebbe87",
+   "reason": "Locally authored heavy-host probe shared by the H07 and H08 stale-evidence checks (issue #409), moved from tests/test_h07.py and tests/test_h08.py. No upstream bytes."
   },
   {
    "path": "rtl/tb_synth_top.v",
@@ -1964,8 +1969,8 @@
   },
   {
    "path": "tests/test_h08.py",
-   "sha256": "7fb00c5eede1804844ee60362c921a7d9115495b91d7e3205789e39024fa8d4e",
-   "reason": "CORE_SHA re-pinned to the DR-0012 refrozen core (issue #98); previously re-pinned to the DR-0011 refrozen core and for issue #94: h08_synth parse_stat hierarchy-total replay tests, negative controls, guarded relative-gate and STALE-report checks; issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #94 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes"
+   "sha256": "c808f843b1a12dbc8df31f4c2f457b2a45f8673d3d8bd1d8d98c354f3ae7ca80",
+   "reason": "CORE_SHA re-pinned to the DR-0012 refrozen core (issue #98); previously re-pinned to the DR-0011 refrozen core and for issue #94: h08_synth parse_stat hierarchy-total replay tests, negative controls, guarded relative-gate and STALE-report checks; issue #124: adds a hierarchy-section-without-cells-total negative control asserting this tool's CheckFailure and #94 diagnostic after the parsing moved into tools/hierarchy_stat.py; no upstream bytes; issue #343: a failed cold bench build is diagnosed through the locally authored tests/vlt_toolchain.py (toolchain failure -> NOT_RUN, project failure -> FAIL); catalog-only provenance, no upstream bytes; heavy-host probe moved to the locally authored tests/synth_host.py (issue #409, catalog-only provenance)"
   },
   {
    "path": "docs/H08-PIN.md",

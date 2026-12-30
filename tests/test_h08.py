@@ -46,6 +46,7 @@ from unittest import mock
 import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vlt_toolchain as VT  # noqa: E402
+from synth_host import REMOTE_ALIAS, remote_reachable  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNS = os.path.join(REPO, "evidence", "h08-pin", "runs")
@@ -546,7 +547,6 @@ class TestH08LiveControls(unittest.TestCase):
 SYNTH_EVIDENCE = os.path.join(REPO, "evidence", "h08-chassis")
 H07_SYNTH_REPORT = os.path.join(REPO, "evidence", "h07-core",
                                 "synth_report.json")
-REMOTE_ALIAS = "repo-remote-gf180-dx7"
 
 
 def _h08_synth():
@@ -555,17 +555,6 @@ def _h08_synth():
         sys.path.insert(0, tools)
     import h08_synth
     return h08_synth
-
-
-def remote_reachable():
-    """True when the heavy-execution host answers ssh (2 s budget)."""
-    try:
-        proc = subprocess.run(["ssh", "-o", "ConnectTimeout=2",
-                               "-o", "BatchMode=yes", REMOTE_ALIAS,
-                               "true"], capture_output=True, timeout=10)
-        return proc.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 class TestH08SynthStatParser(unittest.TestCase):

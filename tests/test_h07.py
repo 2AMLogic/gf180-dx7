@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 from sha256_helpers import sha256_file  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vlt_toolchain as VT  # noqa: E402
+from synth_host import REMOTE_ALIAS, remote_reachable  # noqa: E402
 
 COMPARE_TOOL = os.path.join(REPO, "tools", "h07_compare.py")
 SYNTH_TOOL = os.path.join(REPO, "tools", "h07_synth.py")
@@ -57,7 +58,6 @@ RTL = ["rtl/dx7_core.v", "rtl/env_unit.v", "rtl/alg_router.v",
 REPORT_PATH = os.path.join(REPO, "docs", "H07-CORE.md")
 EVIDENCE = os.path.join(REPO, "evidence", "h07-core")
 MANIFEST = os.path.join(REPO, "reference", "release", "manifest.json")
-REMOTE_ALIAS = "repo-remote-gf180-dx7"
 
 
 def rtl_fingerprint():
@@ -70,17 +70,6 @@ def rtl_fingerprint():
 
 def which(tool):
     return shutil.which(tool)
-
-
-def remote_reachable():
-    """True when the heavy-execution host answers ssh (2 s budget)."""
-    try:
-        proc = subprocess.run(["ssh", "-o", "ConnectTimeout=2",
-                               "-o", "BatchMode=yes", REMOTE_ALIAS,
-                               "true"], capture_output=True, timeout=10)
-        return proc.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 # ---------------------------------------------------------------------------

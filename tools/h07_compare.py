@@ -948,20 +948,20 @@ def refresh_cache() -> int:
         print(f"NOT_RUN (could-not-run): pinned archive unavailable: {exc}")
         return 2
     cases = {}
-    for c in manifest["covered"]["cases"]:
-        if c["set"] != "dev":
-            continue
-        if c["origin"] == "registry":
-            vb = source.resolve(c["id"], "registry")["voice_bytes"]
-        else:
-            with zipfile.ZipFile(DEFAULT_ARCHIVE) as z:
+    with zf:
+        for c in manifest["covered"]["cases"]:
+            if c["set"] != "dev":
+                continue
+            if c["origin"] == "registry":
+                vb = source.resolve(c["id"], "registry")["voice_bytes"]
+            else:
                 from n06_compare import dev32_voice_bytes
                 entry = source.dev32_by_index[c["dev32_index"]]
-                vb = dev32_voice_bytes(z, entry)
-        if sha256_bytes(vb) != c["patch_sha256"]:
-            print(f"FAIL {c['id']}: voice bytes drift from the manifest")
-            return 1
-        cases[c["id"]] = {"voice_bytes": vb.hex()}
+                vb = dev32_voice_bytes(zf, entry)
+            if sha256_bytes(vb) != c["patch_sha256"]:
+                print(f"FAIL {c['id']}: voice bytes drift from the manifest")
+                return 1
+            cases[c["id"]] = {"voice_bytes": vb.hex()}
     OUTDIR.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(
         {"cases": cases, "pinned_by": "tools/h07_compare.py "

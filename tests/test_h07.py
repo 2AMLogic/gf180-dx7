@@ -31,9 +31,12 @@ Covers, per the issue's acceptance:
 Stdlib only.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
+import pathlib
 import re
 import shutil
 import struct
@@ -41,6 +44,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src"))
@@ -681,6 +686,120 @@ class TestHarnessMachinery(unittest.TestCase):
             lo, hi = 64 - p, 64 - p + 65
             dist = 128 - p
             self.assertTrue(lo <= dist <= hi, p)
+
+
+class TestRefreshCacheArchive(unittest.TestCase):
+    """--refresh-cache opens the pinned archive once (issue #415).
+
+    Generated ZIP, test-local manifest, temporary output: the pinned
+    archive is not needed and the committed cache is never touched.
+    """
+
+    def setUp(self):
+        import h07_compare as H
+        from catalog_archive import canonical_hash
+        from gf180_dx7 import sysex
+        self.H = H
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+
+        source = H.CaseSource()
+        registry_vb = source.resolve("dir-base", "registry")["voice_bytes"]
+        voice = sysex.decode_voice(registry_vb)
+        bank = sysex.encode_bank(sysex.Bank(voices=[voice] * 32,
+                                            channel_byte=0))
+        bank_vb = sysex.encode_voice(sysex.decode_bank(bank).voices[5])
+        rows = [("single.syx", None, registry_vb),
+                ("bank.syx", 5, bank_vb),
+                ("single.syx", None, registry_vb)]
+        source.dev32_by_index = {
+            i: {"index": i, "path": path, "slot": slot,
+                "canonical_hash": canonical_hash(sysex.decode_voice(vb))}
+            for i, (path, slot, vb) in enumerate(rows)}
+
+        self.archive = self.root / "archive.zip"
+        with zipfile.ZipFile(self.archive, "w") as zf:
+            zf.writestr("single.syx", registry_vb)
+            zf.writestr("bank.syx", bank)
+
+        voices = {"dir-base": registry_vb}
+        cases = [{"id": "dir-base", "set": "dev", "origin": "registry"}]
+        for i, (_, _, vb) in enumerate(rows):
+            voices[f"dev32-{i:02d}"] = vb
+            cases.append({"id": f"dev32-{i:02d}", "set": "dev",
+                          "origin": "dev32", "dev32_index": i})
+        for c in cases:
+            c["patch_sha256"] = hashlib.sha256(voices[c["id"]]).hexdigest()
+        self.cases = cases
+        self.manifest = self.root / "manifest.json"
+        self._write_manifest()
+
+        # the cache bytes the pre-#415 per-case-open loop emitted
+        self.expected = (json.dumps(
+            {"cases": {k: {"voice_bytes": v.hex()}
+                       for k, v in voices.items()},
+             "pinned_by": "tools/h07_compare.py --refresh-cache",
+             "model_modules": H.model_module_hashes()},
+            indent=1, sort_keys=True) + "\n").encode("utf-8")
+
+        self.outdir = self.root / "out"
+        self.cache = self.outdir / "cases.json"
+        for name, value in (("MANIFEST", self.manifest),
+                            ("OUTDIR", self.outdir),
+                            ("CACHE", self.cache),
+                            ("CaseSource", lambda: source)):
+            patcher = mock.patch.object(H, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _write_manifest(self):
+        self.manifest.write_text(
+            json.dumps({"covered": {"cases": self.cases}}), encoding="utf-8")
+
+    def _refresh(self, archive):
+        """Run the refresh; return (rc, output, archive handles opened)."""
+        opened = []
+
+        class CountingZipFile(zipfile.ZipFile):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                opened.append(self)
+
+        out = io.StringIO()
+        with mock.patch.object(self.H, "DEFAULT_ARCHIVE", archive), \
+                mock.patch.object(zipfile, "ZipFile", CountingZipFile), \
+                contextlib.redirect_stdout(out):
+            rc = self.H.refresh_cache()
+        return rc, out.getvalue(), opened
+
+    def test_one_open_closed_and_cache_bytes_unchanged(self):
+        rc, out, opened = self._refresh(self.archive)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(opened), 1, "archive must be opened once")
+        self.assertIsNone(opened[0].fp, "archive handle left open")
+        self.assertEqual(self.cache.read_bytes(), self.expected)
+
+    def test_missing_or_invalid_archive_is_not_run(self):
+        invalid = self.root / "invalid.zip"
+        invalid.write_bytes(b"not a zip")
+        for archive in (self.root / "absent.zip", invalid):
+            rc, out, _ = self._refresh(archive)
+            self.assertEqual(rc, 2, out)
+            self.assertIn("NOT_RUN (could-not-run): pinned archive "
+                          "unavailable:", out)
+            self.assertFalse(self.cache.exists())
+
+    def test_manifest_hash_drift_fails_closed_without_output(self):
+        self.cases[-1]["patch_sha256"] = "0" * 64
+        self._write_manifest()
+        rc, out, opened = self._refresh(self.archive)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("FAIL dev32-02: voice bytes drift from the manifest",
+                      out)
+        self.assertEqual(len(opened), 1)
+        self.assertIsNone(opened[0].fp, "archive handle left open")
+        self.assertFalse(self.cache.exists())
 
 
 class TestReportDoc(unittest.TestCase):

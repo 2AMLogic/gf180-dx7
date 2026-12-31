@@ -9,8 +9,18 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #416**: Share the H07/H08 heavy-host probe
+- **Issue #409** (closed): Share the H07 and H08 heavy-host probe without changing stale evidence verdicts
+
 ### 2026-12-29
 
+- **PR #410**: signoff: bind item 6 as not_applicable (#264)
+- **PR #413**: chore(loom): resync installed Loom to v0.20.203
+- **PR #411**: Correct the H03 event budgets in the item 6 coverage statement
+- **PR #336**: DR-0008: ratify the core contract v1 at the 24.576 MHz design point (#264)
+- **Issue #264** (closed): Signoff item 6: declare the not_applicable outcome in the manifest once DR-0008 is ratified
 - **PR #408**: chore(loom): resync installed Loom to v0.20.200
 - **PR #407**: chore(loom): resync installed Loom to v0.20.199
 

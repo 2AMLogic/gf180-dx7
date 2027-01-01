@@ -9,6 +9,11 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #419**: fix: share FV requirements between Make and the provenance checker
+- **Issue #277** (closed): Use one requirements file for FV pins and retire the Makefile parser
+
 ### 2026-12-30
 
 - **PR #416**: Share the H07/H08 heavy-host probe
@@ -203,6 +208,3 @@ Chronological record of merged pull requests and closed issues. Newest entries a
 
 - **PR #195**: Bump Repo Skills 0.25.1 -> 0.25.10
 
-### 2026-10-31
-
-- **PR #193**: Bump Repo Skills 0.24.7 -> 0.25.1

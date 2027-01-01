@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state by the Loom Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T04:15:45Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T07:53:29Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -22,6 +22,7 @@ _None._
 
 - **#2**: Epic: E2 — Verified core and physical feasibility
 - **#3**: Epic: E3 — Curated instrument
+- **#103**: Pinned ORFS mapped census + H10 re-run on the DR-0012 core pin (blocked on #98 and on a >=12 GB synthesis host) *(held)*
 - **#342**: Use one three-bit SysEx bank feedback mask to prevent key-sync corruption
 
 ## Ready
@@ -64,6 +65,7 @@ Issues carrying `loom:curated`.
 - **#33**: H11: Physical integration evidence *(curated)* *(held)*
 - **#35**: U02: Reviewed 32-patch listening bank *(curated)* *(held)*
 - **#36**: U03: Curated 128-patch bank manifest *(curated)* *(held)*
+- **#88**: Champion: Merge-Risk Hold Digest *(curated)*
 - **#101**: H08: re-synthesize the chassis on the DR-0011 refrozen core on the heavy host (gate full_vs_h07 is NOT_RUN) *(curated)* *(held)*
 - **#103**: Pinned ORFS mapped census + H10 re-run on the DR-0012 core pin (blocked on #98 and on a >=12 GB synthesis host) *(curated)* *(held)*
 - **#151**: Track the gap to T1 (klayout-tools design-evidence-tiers.md) *(curated)*
@@ -72,7 +74,6 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#161**: Consolidate triplicated parse_events in model/{algorithm,integrated,poly}.py *(hermit)* *(held)*
-- **#277**: Use one requirements file for FV pins and retire the Makefile parser *(hermit)* *(held)*
 - **#284**: Remove FV request path rewriting so klt honors the declared testbench *(hermit)* *(held)*
 
 ## Epics
@@ -86,13 +87,13 @@ Issues carrying `loom:curated`.
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 3 |
+| Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 6 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 10 |
-| Architect / Hermit proposals | 3 |
+| Curated | 11 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 2 |
 <!-- guide:plan-body:end -->

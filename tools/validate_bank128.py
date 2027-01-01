@@ -98,50 +98,99 @@ def _int_in(value, lo: int, hi: int) -> bool:
 
 
 # --------------------------------------------------------------------------
-# Catalog indices
+# Catalog lookups
 
 
-def catalog_resolution_index(catalog: dict) -> dict[tuple[str, int | None], str]:
-    """(path, slot) -> canonical hash for every decoded catalog voice.
+def archive_source_key(entry: dict) -> tuple | None:
+    """(catalog_path, catalog_slot) an archive entry asks the catalog for.
 
-    Standalone voices use slot None; bank slots use their 0..31 slot. Same
-    resolution rule as tools/select_dev32.py (streams are not resolvable
-    sources, matching the R03 corpus policy).
+    Slot None names a standalone voice. Returns None when the entry is not
+    archive-sourced or does not name both fields; check_source reports the
+    second case.
     """
-    idx: dict[tuple[str, int | None], str] = {}
-    hashes = catalog["hashes"]
+    src = entry.get("source")
+    if not isinstance(src, dict) or src.get("kind") != "archive":
+        return None
+    path, slot = src.get("catalog_path"), src.get("catalog_slot", "absent")
+    if not _text(path) or slot == "absent":
+        return None
+    return (path, slot)
+
+
+def requested_lookups(entries: list[dict]) -> tuple[set[tuple], set[str]]:
+    """The catalog keys a manifest can query: (sources, hashes).
+
+    The two sets are collected independently. A source is requested whatever
+    hash its entry records, so a wrong slot still reports the hash the
+    catalog holds there. A hash is requested wherever the catalog records
+    it, so its alias names are not limited to the requested sources.
+    """
+    sources: set[tuple] = set()
+    hashes: set[str] = set()
+    for e in entries:
+        key = archive_source_key(e)
+        if key is not None:
+            sources.add(key)
+        h = e.get("canonical_hash")
+        if isinstance(h, str) and SHA64.match(h):
+            hashes.add(h)
+    return sources, hashes
+
+
+def scan_catalog(catalog: dict, sources, hashes) -> tuple[dict, dict]:
+    """Walk the decoded catalog rows once and keep only the requested keys.
+
+    Returns (resolution, names_by_hash):
+
+    resolution maps each requested (path, slot) source the catalog holds to
+    its canonical hash. Standalone voices use slot None; bank slots use
+    their 0..31 slot. Streams are not resolvable sources (same rule as
+    tools/select_dev32.py, matching the R03 corpus policy). The hash is the
+    catalog's own, whether or not it is in `hashes`.
+
+    names_by_hash maps each requested hash to every display name the catalog
+    records for it: standalone voices, bank slots and streams, on any path.
+
+    Row layout and the negative hash index are defined in
+    docs/CATALOG-POLICY.md (alias policy).
+    """
+    slots_by_path: dict[str, set] = {}
+    for path, slot in sources:
+        slots_by_path.setdefault(path, set()).add(slot)
+    wanted_hashes = frozenset(hashes)
+    no_slots: frozenset = frozenset()
+    cat_hashes, cat_names = catalog["hashes"], catalog["names"]
+    resolution: dict[tuple, str] = {}
+    names_by_hash: dict[str, set[str]] = {}
     for e in catalog["entries"]:
         if e.get("v") != "decoded":
             continue
         if e["c"] == "voice":
-            idx[(e["p"], None)] = e["h"]
-        elif e["c"] == "bank":
-            w = e["w"]
-            for k in range(0, len(w), 4):
-                slot, hidx = w[k], w[k + 1]
-                if hidx >= 0:
-                    idx[(e["p"], slot)] = hashes[hidx]
-    return idx
-
-
-def catalog_names_by_hash(catalog: dict) -> dict[str, set[str]]:
-    """canonical hash -> every display name the catalog records for it."""
-    hashes, names = catalog["hashes"], catalog["names"]
-    out: dict[str, set[str]] = {}
-    for e in catalog["entries"]:
-        if e.get("v") != "decoded":
+            h = e["h"]
+            if None in slots_by_path.get(e["p"], no_slots):
+                resolution[(e["p"], None)] = h
+            if h in wanted_hashes:
+                names_by_hash.setdefault(h, set()).add(e["n"])
             continue
-        if e["c"] == "voice":
-            out.setdefault(e["h"], set()).add(e["n"])
-            continue
-        w = e.get("w") or []
-        width = 4 if e["c"] == "bank" else 5
+        if e["c"] == "bank":
+            # [slot, hash_idx, name_idx, anomaly_count]
+            w, width = e["w"], 4
+            slots = slots_by_path.get(e["p"], no_slots)
+        else:
+            # [msg, sub, hash_idx, name_idx, anomaly_count]: names only
+            w, width = e.get("w") or [], 5
+            slots = no_slots
         for k in range(0, len(w), width):
-            row = w[k:k + width]
-            hidx, nidx = row[-3], row[-2]
-            if hidx >= 0:
-                out.setdefault(hashes[hidx], set()).add(names[nidx])
-    return out
+            hidx = w[k + width - 3]
+            if hidx < 0:
+                continue  # hash could not be computed
+            h = cat_hashes[hidx]
+            if w[k] in slots:
+                resolution[(e["p"], w[k])] = h
+            if h in wanted_hashes:
+                names_by_hash.setdefault(h, set()).add(
+                    cat_names[w[k + width - 2]])
+    return resolution, names_by_hash
 
 
 # --------------------------------------------------------------------------
@@ -162,12 +211,11 @@ def check_source(i, entry: dict, resolution: dict) -> list[str]:
                         " (record 'unknown' explicitly if the author is"
                         " not known)")
     if kind == "archive":
-        path, slot = src.get("catalog_path"), src.get("catalog_slot", "absent")
-        if not _text(path) or slot == "absent":
+        key = archive_source_key(entry)
+        if key is None:
             problems.append(f"entry {i}: archive source needs catalog_path"
                             " and catalog_slot (null for a standalone voice)")
             return problems
-        key = (path, slot)
         chash = entry.get("canonical_hash")
         if key not in resolution:
             problems.append(f"entry {i}: source {key!r} does not resolve to"
@@ -357,8 +405,8 @@ def validate_manifest(manifest: dict, catalog: dict,
         problems.append("entry indices must be 0..N-1 in order")
     entries = [e for e in entries if isinstance(e, dict)]
 
-    resolution = catalog_resolution_index(catalog)
-    names_by_hash = catalog_names_by_hash(catalog)
+    sources, hashes = requested_lookups(entries)
+    resolution, names_by_hash = scan_catalog(catalog, sources, hashes)
     for e in entries:
         i = e.get("index")
         chash = e.get("canonical_hash")

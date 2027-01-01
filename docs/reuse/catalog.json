@@ -2139,12 +2139,12 @@
   },
   {
    "path": "tools/validate_bank128.py",
-   "sha256": "e0955a309635f5cc8767f9bc4043e7e214eb270c30b3942982e0572e513cf054",
+   "sha256": "4820a54a51238ae2c500751e58b1c1c22dd19563088df450756451aa571552cc",
    "reason": "locally authored U03 curated-bank manifest validator (issue #36): schema gf180-dx7.bank128/1 per docs/BANK128-POLICY.md, catalog resolution, alias-declared duplicates, distribution-status gate, catalog-drift STALE; validates only, selects/authors no patches; no upstream bytes; re-pinned after sha256_file consolidation onto tools/sha256_helpers.py (issue #141, catalog-only provenance audited)"
   },
   {
    "path": "tests/test_bank128.py",
-   "sha256": "3ffbbf7a46bb14b84b14164488eb0c6ce3ff00ed273c44b07e1feaa7d56b0993",
+   "sha256": "81a7b5144f067db8dec057d29f1bf1b58972ac73101bd3ed6d9ad16c963a5b27",
    "reason": "locally authored U03 validator test suite (issue #36): synthetic in-code fixtures only (FIXTURE-nnn, fake catalog), positive case plus negative controls incl. identical-hash-without-alias-note; no upstream bytes, no curated content"
   },
   {

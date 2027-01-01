@@ -1,0 +1,2 @@
+klayout-tools==0.8.0
+cocotb==2.1.0

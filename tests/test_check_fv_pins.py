@@ -1,227 +1,169 @@
-"""Tests for tools/check_fv_pins.py — the FV pin/provenance gate (#226).
+"""FV installer and provenance gate (#226, #277).
 
-The four live negative controls from the issue (each must demonstrably
-fail the check it targets):
-  (a) bumped klayout-tools pin + unregenerated report -> exit 1, for the
-      pin reason (the #185/#186 regression replayed);
-  (b) bumped cocotb pin + unregenerated report -> exit 1;
-  (c) a matching pin/report pair -> exit 0 (the failure above is not
-      unconditional);
-  (d) unparseable FV_PINS -> exit 2, asserted NOT to be 0.
-Plus: the real-tree agreement case (what actually bites during a bump),
-Makefile absent / no provenance-bearing report -> exit 2, request.json
-(no provenance) skipped without a verdict, a missing or malformed
-klt_version -> a stated failure (never a silent pass), reformatted /
-reordered FV_PINS still parses, and an unknown pin distribution -> exit 2.
+Pin changes run against untouched copies of the three committed reports
+and the request. Only the report error controls edit those copies.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHECKER = os.path.join(REPO_ROOT, "tools", "check_fv_pins.py")
-
-PINS = '"klayout-tools==0.8.0" "cocotb==2.1.0"'
-
-
-def write(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
-
-
-def report_bytes(klt="klt 0.8.0", cocotb="2.1.0", with_klt=True):
-    provenance = {"rtl_sha256": {}}
-    if with_klt:
-        provenance["klt_version"] = klt
-    return json.dumps({
-        "status": "pass",
-        "provenance": provenance,
-        "environment": {"cocotb_version": cocotb, "engine": "icarus"},
-    }).encode("utf-8")
-
-
-def request_bytes():
-    # The klt request: no provenance block, no recorded toolchain.
-    return json.dumps({"top": "dx7_core", "seed": 1}).encode("utf-8")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CHECKER = REPO_ROOT / "tools/check_fv_pins.py"
+REQUIREMENTS = "requirements-fv.txt"
+EVIDENCE = Path("evidence/t1-functional")
+REPORTS = ("report.json", "control-H07_MUTATE_GLITCH.json",
+           "control-H07_MUTATE_SUM_ORDER.json")
 
 
 class CheckFvPinsTestCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="fv-pins-check-")
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        tmp = tempfile.TemporaryDirectory(prefix="fv-pins-check-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.pins = self.root / REQUIREMENTS
+        self.evidence = self.root / EVIDENCE
+        shutil.copyfile(REPO_ROOT / REQUIREMENTS, self.pins)
+        shutil.copytree(REPO_ROOT / EVIDENCE, self.evidence)
 
-    def run_check(self, root=None):
+    def run_check(self, expected, *, real_tree=False):
         cmd = [sys.executable, CHECKER]
-        if root is not None:
-            cmd += ["--repo-root", root]
-        return subprocess.run(cmd, capture_output=True, text=True)
+        if not real_tree:
+            cmd += ["--repo-root", self.root]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+        if expected == 0:
+            self.assertIn("PASS", proc.stdout)
+            self.assertIn("2 FV pin(s) x 3 committed report(s)", proc.stdout)
+            self.assertIn("1 skipped without provenance: "
+                          "evidence/t1-functional/request.json", proc.stdout)
+        else:
+            self.assertNotIn("PASS", proc.stdout + proc.stderr)
+            self.assertIn("NOT_RUN" if expected == 2 else "FAIL", proc.stderr)
+        return proc
 
-    def make_tree(self, makefile=PINS, reports=("report.json",),
-                  request=True):
-        write(os.path.join(self.tmp, "Makefile"),
-              f"FV_PINS = {makefile}\n")
-        for name in reports:
-            write(os.path.join(self.tmp, "evidence", "t1-functional",
-                               name), report_bytes())
-        if request:
-            write(os.path.join(self.tmp, "evidence", "t1-functional",
-                               "request.json"), request_bytes())
-
-    # -- the real-tree case ---------------------------------------------
+    def test_make_targets_share_requirements(self):
+        proc = subprocess.run(
+            ["make", "-Bn", "functional-verification",
+             "functional-verification-controls"],
+            cwd=REPO_ROOT, check=True, capture_output=True, text=True)
+        installs = [line.split() for line in proc.stdout.splitlines()
+                    if line.startswith("uv pip install ")]
+        self.assertEqual(len(installs), 1, proc.stdout)
+        self.assertIn(installs[0][-2], ("-r", "--requirements"))
+        self.assertEqual(installs[0][-1], REQUIREMENTS)
+        self.assertFalse(any("==" in arg for arg in installs[0]))
 
     def test_real_tree_agrees(self):
-        # The case that bites during a bump: the committed evidence and
-        # the committed FV_PINS must name the same toolchain.
-        proc = self.run_check()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("PASS", proc.stdout)
+        self.run_check(0, real_tree=True)
 
-    # -- negative control (a): bumped klayout-tools pin ------------------
+    def test_matching_pins_without_makefile_skip_request(self):
+        self.run_check(0)
 
-    def test_bumped_klayout_pin_fails_for_pin_reason(self):
-        self.make_tree(makefile=PINS.replace("klayout-tools==0.8.0",
-                                             "klayout-tools==0.9.0"))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn("provenance.klt_version", proc.stderr)
-        self.assertIn("klayout-tools==0.9.0", proc.stderr)
-        self.assertIn("klt 0.8.0", proc.stderr)
-        self.assertIn("report.json", proc.stderr)
-        self.assertIn("make functional-verification", proc.stderr)
+    def test_reordered_pins_with_comments_have_identical_counts(self):
+        baseline = self.run_check(0)
+        lines = self.pins.read_text(encoding="utf-8").splitlines()
+        reordered = "\n\n# FV tools\n".join(reversed(lines))
+        self.pins.write_text(
+            f'\n  # "cocotb==9.9.9"\n  {reordered}  \n', encoding="utf-8")
+        self.assertEqual(self.run_check(0).stdout, baseline.stdout)
+
+    def test_commented_pins_cannot_pass_even_with_legacy_makefile(self):
+        (self.root / "Makefile").write_text(
+            'FV_PINS = "klayout-tools==0.8.0" "cocotb==2.1.0"\n',
+            encoding="utf-8")
+        for comments in ('# klayout-tools==0.8.0\n# cocotb==2.1.0\n',
+                         '# "klayout-tools==0.8.0" "cocotb==2.1.0"\n'):
+            with self.subTest(comments=comments):
+                self.pins.write_text(comments, encoding="utf-8")
+                self.assertIn(REQUIREMENTS, self.run_check(2).stderr)
+
+    def assert_bump_fails(self, old, new, field, recorded):
+        pins = self.pins.read_text(encoding="utf-8")
+        self.pins.write_text(pins.replace(old, new), encoding="utf-8")
+        errors = self.run_check(1).stderr
+        for name in REPORTS:
+            with self.subTest(report=name):
+                line = next((s for s in errors.splitlines() if name in s), "")
+                self.assertIn(field, line)
+                self.assertIn(recorded, line)
+                self.assertIn(new, line)
+        self.assertNotIn("request.json", errors)
+        self.assertIn("make functional-verification", errors)
         self.assertIn("functional_verification.py --venv .venv-fv --write",
-                      proc.stderr)
+                      errors)
+        self.assertIn("--control H07_MUTATE_GLITCH --write", errors)
+        self.assertIn("--control H07_MUTATE_SUM_ORDER --write", errors)
 
-    # -- negative control (b): bumped cocotb pin -------------------------
+    def test_bumped_klayout_pin_fails(self):
+        self.assert_bump_fails("klayout-tools==0.8.0", "klayout-tools==0.9.0",
+                               "provenance.klt_version", "klt 0.8.0")
 
     def test_bumped_cocotb_pin_fails(self):
-        self.make_tree(makefile=PINS.replace("cocotb==2.1.0",
-                                             "cocotb==2.2.0"))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn("environment.cocotb_version", proc.stderr)
-        self.assertIn("cocotb==2.2.0", proc.stderr)
-        self.assertIn("2.1.0", proc.stderr)
+        self.assert_bump_fails("cocotb==2.1.0", "cocotb==2.2.0",
+                               "environment.cocotb_version", "2.1.0")
 
-    # -- negative control (c): matching pair passes ----------------------
+    def test_missing_requirements_could_not_run(self):
+        self.pins.unlink()
+        self.assertIn(REQUIREMENTS, self.run_check(2).stderr)
 
-    def test_matching_pair_passes(self):
-        self.make_tree()
-        proc = self.run_check(self.tmp)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("PASS", proc.stdout)
+    def test_quoted_makefile_comment_cannot_supply_missing_pins(self):
+        # The original false PASS from #277.
+        (self.root / "Makefile").write_text(
+            'FV_PINS = # "klayout-tools==0.8.0" "cocotb==2.1.0"\n',
+            encoding="utf-8")
+        self.pins.unlink()
+        self.assertIn(REQUIREMENTS, self.run_check(2).stderr)
 
-    # -- negative control (d): unparseable FV_PINS ------------------------
+    def test_empty_or_incomplete_requirements_could_not_run(self):
+        for pins in ("", "\n  \n", "klayout-tools==0.8.0\n"):
+            with self.subTest(pins=pins):
+                self.pins.write_text(pins, encoding="utf-8")
+                self.assertIn(REQUIREMENTS, self.run_check(2).stderr)
 
-    def test_unparseable_fv_pins_is_not_a_pass(self):
-        self.make_tree(makefile='"klayout-tools==0.8.0" cocotb-garbage')
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-        self.assertIn("FV_PINS", proc.stderr)
-
-    def test_makefile_absent_could_not_run(self):
-        self.make_tree()
-        os.remove(os.path.join(self.tmp, "Makefile"))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-
-    def test_unquoted_pins_are_unparseable(self):
-        self.make_tree(makefile="klayout-tools==0.8.0 cocotb==2.1.0")
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-
-    def test_unknown_pin_distribution_could_not_run(self):
-        self.make_tree(makefile=PINS + ' "iverilog==13.0"')
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-        self.assertIn("iverilog", proc.stderr)
-
-    # -- request.json handling -------------------------------------------
-
-    def test_request_without_provenance_is_skipped(self):
-        self.make_tree()
-        proc = self.run_check(self.tmp)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("request.json", proc.stdout)
-        self.assertIn("skipped", proc.stdout)
+    def test_bad_active_line_prevents_partial_success(self):
+        pins = self.pins.read_text(encoding="utf-8")
+        for line in ("cocotb-garbage", '"cocotb==2.1.0"', "cocotb>=2.1.0",
+                     "klayout-tools==0.8.0 cocotb==2.1.0", "iverilog==13.0",
+                     "cocotb==2.2.0"):
+            with self.subTest(line=line):
+                self.pins.write_text(f"{pins}\n{line}\n", encoding="utf-8")
+                errors = self.run_check(2).stderr
+                self.assertIn(REQUIREMENTS, errors)
+                self.assertIn(line, errors)
 
     def test_no_provenance_bearing_report_could_not_run(self):
-        self.make_tree(reports=())
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
+        for name in REPORTS:
+            (self.evidence / name).unlink()
+        self.assertIn("provenance", self.run_check(2).stderr)
 
     def test_missing_evidence_dir_could_not_run(self):
-        write(os.path.join(self.tmp, "Makefile"), f"FV_PINS = {PINS}\n")
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 2, proc.stderr)
+        shutil.rmtree(self.evidence)
+        self.assertIn(str(EVIDENCE), self.run_check(2).stderr)
 
-    # -- stated verdicts, never silent passes -----------------------------
-
-    def test_missing_klt_version_fails(self):
-        self.make_tree()
-        write(os.path.join(self.tmp, "evidence", "t1-functional",
-                           "report.json"), report_bytes(with_klt=False))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn("klt_version", proc.stderr)
-
-    def test_malformed_klt_version_fails(self):
-        self.make_tree()
-        # A bare version without the "klt " prefix is malformed, not a
-        # match: compare the token of "klt <version>", never the raw tail.
-        write(os.path.join(self.tmp, "evidence", "t1-functional",
-                           "report.json"), report_bytes(klt="0.8.0"))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-
-    def test_unreadable_json_report_fails(self):
-        self.make_tree()
-        write(os.path.join(self.tmp, "evidence", "t1-functional",
-                           "report.json"), b"{not json")
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-
-    def test_report_without_environment_fails_cocotb(self):
-        self.make_tree()
-        write(os.path.join(self.tmp, "evidence", "t1-functional",
-                           "report.json"),
-              json.dumps({"status": "pass",
-                          "provenance": {"klt_version": "klt 0.8.0"}})
-              .encode("utf-8"))
-        proc = self.run_check(self.tmp)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn("environment", proc.stderr)
-
-    # -- parser tolerance --------------------------------------------------
-
-    def test_reformatted_reordered_fv_pins_still_parses(self):
-        # Different operator, reversed pin order, extra spacing, a
-        # backslash continuation and a trailing comment all still parse.
-        # (Single quotes are not Makefile quoting: a bare 'x' on the
-        # assignment is outside-text and must stay unparseable.)
-        self.make_tree()
-        write(os.path.join(self.tmp, "Makefile"),
-              "FV_PINS := \\\n  \"cocotb==2.1.0\""
-              '  "klayout-tools==0.8.0"  # the FV venv pins\n')
-        proc = self.run_check(self.tmp)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+    def test_report_errors_fail_alongside_valid_controls(self):
+        path = self.evidence / "report.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        for data, reason in (
+            ("{not json", "not readable JSON"),
+            ("[]", "not a JSON object"),
+            (json.dumps(dict(report, provenance={})), "provenance.klt_version"),
+            (json.dumps(dict(report, provenance={"klt_version": "0.8.0"})),
+             '"klt <version>"'),
+            (json.dumps({"provenance": report["provenance"]}),
+             "no environment"),
+            (json.dumps(dict(report, environment={})),
+             "environment.cocotb_version"),
+        ):
+            with self.subTest(reason=reason):
+                path.write_text(data, encoding="utf-8")
+                errors = self.run_check(1).stderr
+                self.assertIn("report.json", errors)
+                self.assertIn(reason, errors)
 
 
 if __name__ == "__main__":

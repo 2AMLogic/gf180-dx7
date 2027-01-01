@@ -1,33 +1,14 @@
 #!/usr/bin/env python3
-"""FV pin/provenance gate (issue #226).
+"""Check the FV requirements against committed report provenance (#226, #277).
 
-Makefile's FV_PINS pins the toolchain that produced the committed
-functional-verification evidence, and tools/functional_verification.py
-compares `provenance` (and the recorded environment) verbatim on a re-run.
-So a pin bump that does not regenerate the evidence would turn the FV lane
-FAIL-on-provenance at the next wave gate -- the #185/#186 -> #209 -> #224
-recurrence. This check makes that debt visible at bump time, in the fast
-lane, by asserting that every version FV_PINS pins is the version the
-committed evidence actually records:
+The installer reads requirements-fv.txt. Check both pins in the fast lane
+so a bump without regenerated evidence fails before the next wave gate.
+Compare the version token in provenance.klt_version (from `klt --version`)
+and the value of environment.cocotb_version. Skip files without provenance,
+including the request, without a verdict.
 
-  klayout-tools  <->  provenance.klt_version   (the stripped stdout of
-                       `klt --version`, e.g. "klt 0.8.0" -- the version
-                       token is compared, not the whole string)
-  cocotb         <->  environment.cocotb_version
-
-Files under evidence/t1-functional/ without a `provenance` block (the klt
-request) carry no recorded toolchain and are skipped without a verdict.
-
-A mismatch fails with the remedy (the REMEDY constant below): bump and
-evidence must move together -- drop `.venv-fv` (the make venv rule does
-not re-run while `.venv-fv/bin/klt` exists, so the old-pin venv would
-silently re-record the old versions), `make functional-verification` to
-recreate it from the new FV_PINS (that run shows the provenance mismatch),
-then regenerate the evidence and both controls with `python3
-tools/functional_verification.py --venv .venv-fv --write` (adding
-`--control H07_MUTATE_GLITCH` / `--control H07_MUTATE_SUM_ORDER` for the
-controls) -- `--write` is a flag of that script, not of the make targets
--- then update docs/reuse/catalog.json if any pinned tool file changed.
+REMEDY rebuilds the cached venv before regenerating the report and both
+controls. See docs/FUNCTIONAL-VERIFICATION.md for the bump procedure.
 
 Exit codes: 0 pass, 1 check failure, 2 could-not-run
 (tools/verdict_errors.py). Stdlib only.
@@ -45,12 +26,10 @@ if _TOOLS_DIR not in sys.path:
 from verdict_errors import CheckFailure, CouldNotRun  # noqa: E402
 
 REPO_ROOT = os.path.dirname(_TOOLS_DIR)
-MAKEFILE = "Makefile"
+REQUIREMENTS = "requirements-fv.txt"
 EVIDENCE_DIR = os.path.join("evidence", "t1-functional")
 
-# FV_PINS pin -> the report field that must name the same version. A pin
-# outside this table is a checker gap (CouldNotRun, never a silent pass):
-# extend this module when FV_PINS grows a new distribution.
+# Each required distribution must have a comparison rule.
 PIN_RULES = {
     "klayout-tools": "klt_version",
     "cocotb": "cocotb_version",
@@ -70,72 +49,48 @@ REMEDY = (
 
 
 def parse_fv_pins(repo_root):
-    """-> {distribution: version} from Makefile's FV_PINS assignment.
-
-    Only quoted `distribution==version` pins are pins; any other
-    non-comment text on the assignment (a dropped quote, a mangled pin)
-    is unparseable -> CouldNotRun, never a partial or silent parse.
-    Backslash continuations are joined; pin order and spacing are free.
-    """
-    path = os.path.join(repo_root, MAKEFILE)
-    if not os.path.isfile(path):
-        raise CouldNotRun(f"{MAKEFILE} not found under {repo_root}")
+    """Read one unquoted distribution==version per active line."""
+    path = os.path.join(repo_root, REQUIREMENTS)
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except OSError as exc:
-        raise CouldNotRun(f"cannot read {path}: {exc}")
-    assignments = []
-    i = 0
-    while i < len(lines):
-        m = re.match(r"^\s*FV_PINS\s*[:?+]?=\s*(.*)$", lines[i])
-        if m:
-            body = [m.group(1)]
-            while body[-1].rstrip().endswith("\\") and i + 1 < len(lines):
-                body[-1] = body[-1].rstrip()[:-1]
-                i += 1
-                body.append(lines[i])
-            assignments.append(" ".join(body))
-        i += 1
-    if not assignments:
-        raise CouldNotRun(
-            f"no FV_PINS assignment found in {MAKEFILE}; cannot check "
-            "the FV evidence pins")
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except (OSError, UnicodeError) as exc:
+        raise CouldNotRun(f"cannot read {path}: {exc}") from exc
+
     pins = {}
-    for line in assignments:
-        tokens = re.findall(r'"([^"]+)"', line)
-        leftover = re.sub(r'"[^"]*"', "", line).split("#", 1)[0].strip()
-        if leftover:
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = PIN_RE.fullmatch(line)
+        if not match:
             raise CouldNotRun(
-                f"FV_PINS in {MAKEFILE} is unparseable: unrecognised text "
-                f"{leftover!r} outside the quoted pins")
-        if not tokens:
+                f"{REQUIREMENTS}:{number}: expected distribution==version, "
+                f"got {line!r}")
+        dist, version = match.groups()
+        if dist not in PIN_RULES:
             raise CouldNotRun(
-                f"FV_PINS in {MAKEFILE} is unparseable: no quoted "
-                '"distribution==version" pin found')
-        for tok in tokens:
-            m = PIN_RE.fullmatch(tok)
-            if not m:
-                raise CouldNotRun(
-                    f"FV_PINS in {MAKEFILE} is unparseable: {tok!r} is not "
-                    '"distribution==version"')
-            dist, version = m.groups()
-            if dist in pins and pins[dist] != version:
-                raise CouldNotRun(
-                    f"FV_PINS in {MAKEFILE} pins {dist} twice with "
-                    f"different versions ({pins[dist]} vs {version})")
-            pins[dist] = version
+                f"{REQUIREMENTS}:{number}: no comparison rule for {line} "
+                "(extend tools/check_fv_pins.py)")
+        if dist in pins and pins[dist] != version:
+            raise CouldNotRun(
+                f"{REQUIREMENTS}:{number}: {line} conflicts with "
+                f"{dist}=={pins[dist]}")
+        pins[dist] = version
+
+    missing = PIN_RULES.keys() - pins.keys()
+    if missing:
+        raise CouldNotRun(
+            f"{REQUIREMENTS}: missing pins for {', '.join(sorted(missing))}")
     return pins
 
 
 def check_report(label, report, pins):
-    """-> [reasons] for one committed report dict. Every FV_PINS pin is
+    """-> [reasons] for one committed report dict. Every FV pin is
     compared; a malformed or missing recorded version is a stated
     failure, never a silent pass."""
     reasons = []
     for dist, field in PIN_RULES.items():
-        if dist not in pins:
-            continue
         pinned = pins[dist]
         where = f"{label}"
         if dist == "klayout-tools":
@@ -150,14 +105,14 @@ def check_report(label, report, pins):
             if not isinstance(recorded, str) or not recorded.strip():
                 reasons.append(
                     f"{where}: provenance.klt_version is missing or not a "
-                    f"string; FV_PINS pins klayout-tools=={pinned} "
+                    f"string; {REQUIREMENTS} pins klayout-tools=={pinned} "
                     f"(regenerate: {REMEDY})")
                 continue
             m = KLT_VERSION_RE.fullmatch(recorded.strip())
             if not m:
                 reasons.append(
                     f"{where}: provenance.klt_version {recorded!r} is not "
-                    '"klt <version>"; FV_PINS pins klayout-tools=='
+                    f'"klt <version>"; {REQUIREMENTS} pins klayout-tools=='
                     f"{pinned} "
                     f"(regenerate: {REMEDY})")
                 continue
@@ -165,7 +120,7 @@ def check_report(label, report, pins):
             if token != pinned:
                 reasons.append(
                     f"{where}: provenance.klt_version records klt "
-                    f"{token}, but FV_PINS pins klayout-tools=={pinned}; "
+                    f"{token}, but {REQUIREMENTS} pins klayout-tools=={pinned}; "
                     "the committed evidence no longer names the pinned "
                     f"toolchain (regenerate: {REMEDY})")
         elif field == "cocotb_version":
@@ -180,29 +135,23 @@ def check_report(label, report, pins):
             if not isinstance(recorded, str) or not recorded.strip():
                 reasons.append(
                     f"{where}: environment.cocotb_version is missing or "
-                    f"not a string; FV_PINS pins cocotb=={pinned} "
+                    f"not a string; {REQUIREMENTS} pins cocotb=={pinned} "
                     f"(regenerate: {REMEDY})")
             elif recorded.strip() != pinned:
                 reasons.append(
                     f"{where}: environment.cocotb_version records "
-                    f"{recorded.strip()}, but FV_PINS pins "
+                    f"{recorded.strip()}, but {REQUIREMENTS} pins "
                     f"cocotb=={pinned}; the committed evidence no longer "
                     f"names the pinned toolchain (regenerate: {REMEDY})")
         else:
             raise CouldNotRun(
-                f"no comparison rule implemented for FV_PINS pin {dist} "
+                f"no comparison rule implemented for FV pin {dist} "
                 f"-> {field}; extend tools/check_fv_pins.py")
     return reasons
 
 
 def run_check(repo_root):
     pins = parse_fv_pins(repo_root)
-    unknown = sorted(set(pins) - set(PIN_RULES))
-    if unknown:
-        raise CouldNotRun(
-            f"FV_PINS pins {unknown} but this checker has no comparison "
-            f"rule for it (known: {sorted(PIN_RULES)}); extend "
-            "tools/check_fv_pins.py")
     evdir = os.path.join(repo_root, EVIDENCE_DIR)
     if not os.path.isdir(evdir):
         raise CouldNotRun(
@@ -237,8 +186,8 @@ def run_check(repo_root):
     if checked == 0:
         raise CouldNotRun(
             f"no report under {EVIDENCE_DIR}/ carries a provenance block; "
-            "nothing to compare FV_PINS against")
-    print(f"check_fv_pins: PASS ({len(pins)} FV_PINS pin(s) x {checked} "
+            f"nothing to compare {REQUIREMENTS} against")
+    print(f"check_fv_pins: PASS ({len(pins)} FV pin(s) x {checked} "
           f"committed report(s) with provenance; {len(skipped)} skipped "
           f"without provenance: {', '.join(skipped)})")
 

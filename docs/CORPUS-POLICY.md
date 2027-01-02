@@ -32,6 +32,13 @@ Selection reads two pinned inputs:
 If the zip is absent, selection exits 2 (NOT_RUN) naming the path — the
 skip-with-reason pattern; `--validate` never needs the zip.
 
+`selection.tool_sha256` in `corpus/dev32.json` is creation-time provenance: the
+digest of `tools/select_dev32.py` when the manifest was generated on
+2026-09-20. It is not a pin on the tool's current bytes, and later refactors of
+the tool do not make the manifest stale. The manifest is left unregenerated
+because its own SHA-256 is pinned by `corpus/dev32-renderproof.json` and covered
+by capability evidence (#290).
+
 ## Candidate universe
 
 A candidate is a **decoded, anomaly-free voice instance** in the committed

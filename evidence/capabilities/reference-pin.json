@@ -5,8 +5,8 @@
   ],
   "check": "reference-pin-v1",
   "check_output": {
-    "sha256": "575a163406f365625d3b5502af43390f07ce86820c5db389359cd1a5056c17f4",
-    "tail": "verify_reference: PASS \u2014 /home/ubuntu/GitHub/gf180-dx7/.loom/worktrees/issue-269/.oracle/dexed at pinned commit b6cf2e9190e2, 37 files hash-match, toolchain matches\n"
+    "sha256": "b50f998861fb11b1294ae0f91d1354f561ccc7da939e67f715e097203e52e579",
+    "tail": "verify_reference: PASS \u2014 /work/.oracle/dexed at pinned commit b6cf2e9190e2, 37 files hash-match, toolchain matches\n"
   },
   "check_skip_reported": false,
   "controls": [
@@ -20,8 +20,8 @@
       "detected": true,
       "exit_code": 0,
       "output": {
-        "sha256": "3f0d71ad36a5aaa3f81c3a547053eeb86ed0fa6d9a20c9771771efd125f473f5",
-        "tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.227s\n\nOK\n"
+        "sha256": "a2fa07e8b33aac251810cc1c4dd7090c780102d511f3f255924cf21c1074ea20",
+        "tail": ".....\n----------------------------------------------------------------------\nRan 5 tests in 2.176s\n\nOK\n"
       },
       "skipped": 0,
       "tests_run": 5
@@ -30,14 +30,14 @@
   "coverage": {
     "reference/manifest.json": "a7c1f7c293c125c5a6ab179c1aaad3d620e9406e92371f3d42488e29ad7b940a",
     "reference/oracle-identity.json": "e25e30fa895cd1afcf13359adf9d433b2bb3e0f457e1c2f0f1158811623322e1",
-    "spec/capabilities-v1.json": "567ccf1c018ab7d4285e209429784fe48e7ad24bb941e0e3aedf878c74a5acd3",
-    "src/gf180_dx7/capabilities.py": "d025fb2d8e32faa2617f0dd7f41e2b7ee4a7f53a9bac3cd3e476f3eaa04b5824",
+    "spec/capabilities-v1.json": "3be7a1e7ef8ef86eb86106c1950e14c8f08372fa5a7611423bc8a593dafde02d",
+    "src/gf180_dx7/capabilities.py": "628d2eba0894638ffb6f3b8bbaf1c97be427051ebb683d76a9c8ab3fb81404f6",
     "tools/compile_capabilities.py": "b88853bd23ddf0ca08f6f598402313e5d7129951d3f09e745354dc99c0d246e4",
     "tools/verify_reference.py": "afe25e8f3a2e5cdb4a490c0dc6a088d31d8164e721adea336433942c84db034a"
   },
   "exit_code": 0,
   "node_id": "reference-pin",
-  "recorded_at": "2026-11-19T03:02:21Z",
+  "recorded_at": "2027-01-02T05:20:13Z",
   "recorded_by": "tools/compile_capabilities.py --stamp",
   "result": "PASS",
   "schema": "gf180-dx7.capability-evidence/1"

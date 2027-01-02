@@ -1,0 +1,41 @@
+{
+  "schema": "gf180-dx7.model-demo/1",
+  "scope": "Frozen integer model, dry, no normalization. Not RTL, not silicon, not original-DX7 fidelity, no listening verdict.",
+  "pcm_f32le_sha256": "6ef13af0dd5168e3e5cfab1a1014fe916aca676caae0b645a02f2a060468b996",
+  "wav_sha256": "4d27bf782a227032bc3d3f3772730bfa6f264febb8e28b01c1931750cb8884e5",
+  "samples": 840000,
+  "sample_rate": 48000,
+  "oracle_binary_sha256": "a89e2de6aa08486fef405513c28c38abfdf60e18148cf0fb94159f3ccf75df60",
+  "parts": [
+    {
+      "patch": "GLASSKEYS",
+      "origin": "original, Apache-2.0",
+      "voice_sha256": "8f4d02270c735f4eaa8d970ef9f7765736d936666571c0074d09b3a2e93573ff",
+      "events_sha256": "a851eec7984780ec9b73ba9fc503d218da2d9f5c3b7d2f6e0b05c1ad3718c038",
+      "seconds": 5.5,
+      "pcm_f32le_sha256": "3df9b0409f7a5f825dc25ac78fba36bb9427ac8fcdc6e089809bdd9ecda2f2ff",
+      "peak_abs": 0.4625244140625,
+      "oracle": "IDENTICAL"
+    },
+    {
+      "patch": "SLOWBELL",
+      "origin": "original, Apache-2.0",
+      "voice_sha256": "4ecb7da5bbf1275b03a726ebe3e766d8c9a80504663e59321f16c1addf21760a",
+      "events_sha256": "59b398ee15c324b1fadee158c63a3545ed2347e9ec13f52d6e84f7ccd42c7e7c",
+      "seconds": 7.0,
+      "pcm_f32le_sha256": "6cfd3e0bceebaec6a4f640cf6d895a0548bf34874ccc44a3ed9dcdb14c7931eb",
+      "peak_abs": 0.3310546875,
+      "oracle": "IDENTICAL"
+    },
+    {
+      "patch": "FMBASS 1",
+      "origin": "original, Apache-2.0",
+      "voice_sha256": "380520984614400f0657509bf307198a8471ed448fd406bdf72f78e3cac69e0b",
+      "events_sha256": "ceedafbce072abd2fbad48104b91f336771585e6e69f445f6e825a2e25305390",
+      "seconds": 5.0,
+      "pcm_f32le_sha256": "47f071b92c63555b91efc4fe257deee4cce686bf8a46a446a9ee729fdcba018b",
+      "peak_abs": 0.265228271484375,
+      "oracle": "IDENTICAL"
+    }
+  ]
+}

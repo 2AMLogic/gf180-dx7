@@ -1904,7 +1904,7 @@
   },
   {
    "path": "tools/test_fast.sh",
-   "sha256": "41c3743cdc32bd05939adc92e8ccec55ab8c180589bf50a146eed216995af77d",
+   "sha256": "5711a986f4c600f0db3db10d4493a5bf9d1a178f053bbc88faacdf0ada52f0e3",
    "reason": "locally authored fast-lane gate (DR-0009 test tiering); re-pinned for U05: fast token u05_demo added (issue #38); re-pinned for U03 scaffold: fast token bank128 added (issue #36); re-pinned for H10: fast token h10 added (issue #32); re-pinned for the H07 stat-parser fix: fast token synthparse added (issue #82); re-pinned after issue #86 added the exp_range fast-lane token; `synthparse` selection documented to cover the #95 single-module assertion cases as well as #82's h07 cases; re-pinned after issue #96 added the ams_audit fast-lane token; re-pinned for issue #211: fast token hierarchy added (tests/test_hierarchy_stat.py flop-predicate regression suite); re-pinned for issue #226: fast token fv_pins added (tests/test_check_fv_pins.py, the FV pin/provenance gate suite); re-pinned for issue #234: fast token frozen_int added (tests/test_host_frozen_int.py, the host_frozen_int consolidation suite); re-pinned for issue #256: fast token merge_group added (tests/test_ci_merge_group.py, the ci.yml merge-group contract suite); re-pinned for issue #260: fast token signoff_hashes added (tests/test_check_signoff_hashes.py, the item-9/10 hash-drift gate suite); re-pinned for issue #291: fast token probe_synth added (tests/test_probe_synth.py mock-yosys driver suite); re-pinned for issue #354: fast token tool_prereqs added (tests/test_tool_prereqs.py, the hermetic shared-prerequisite-check suite: exact NOT_RUN reasons, each H01/H04/H05/H06 suite binding tests/tool_prereqs.py, a single implementation, and the missing-binary / missing-Liberty skip controls)"
   },
   {
@@ -2326,6 +2326,21 @@
    "path": "tests/test_spi_mode0.py",
    "sha256": "1e81fe099a500eb29080818d9d7e5d417447ad6cf1cb6b27a5f25fc05f5f64ec",
    "reason": "Locally authored four-state H08 status, phase and rejected-write identity regressions for issue #350."
+  },
+  {
+   "path": "tools/oracle_rebuild_check.py",
+   "sha256": "0092550f3167eeb3716b371a0323d0fae2f9686a9d9b9bb8df23be108f51a7c0",
+   "reason": "locally authored comparison of an unpinned oracle rebuild with the frozen N08 vectors (issue #279): supporting evidence only, never a capability check; runs an external binary, no upstream bytes, stdlib only"
+  },
+  {
+   "path": "tools/demo/model_demo.py",
+   "sha256": "3847b822412695dc8be8b42c54973e1ad7ebe92ce63f202a66e47c3c75622bf2",
+   "reason": "locally authored integer-model audio demo with three original patches and phrases; no archive or upstream bytes, stdlib only"
+  },
+  {
+   "path": "tests/test_oracle_rebuild.py",
+   "sha256": "b610af45eb2017a3fa7b73744c2263b36fbedecbc0c65a86b1719b90716746e5",
+   "reason": "locally authored tests for tools/oracle_rebuild_check.py, including the one-changed-sample control; no upstream bytes"
   }
  ]
 }
